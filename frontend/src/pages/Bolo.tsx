@@ -10,6 +10,7 @@ import { paiseFromInput, qtyFromBase } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
 import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
+import { listenOnce, SttError, type Listening } from '../voice/browserStt'
 import { isMuted, setMuted, speak, stopSpeaking } from '../voice/browserTts'
 import { savedText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
@@ -35,6 +36,17 @@ const MIC_MESSAGE = {
   unsupported: 'Voice aa browser ma nathi. Lakhi ne mokalo.',
   failed: 'Mic chalu na thayo. Lakhi ne mokalo.',
 } as const
+
+/** The message for each browser speech problem (C4.1). `aborted` (a cancel) shows nothing. */
+const BROWSER_STT_MESSAGE: Record<string, string | null> = {
+  denied: MIC_MESSAGE.denied,
+  no_mic: MIC_MESSAGE.no_mic,
+  unsupported: MIC_MESSAGE.unsupported,
+  no_speech: NOT_HEARD,
+  network: 'Browser speech mate internet joie. Lakhi ne mokalo.',
+  failed: NOT_HEARD,
+  aborted: null,
+}
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'gu', label: 'ગુજરાતી' },
@@ -67,12 +79,14 @@ export default function Bolo() {
   const { byId: products, reload: reloadProducts } = useProducts()
   const { status } = useStatus()
   const session = useRef<RecordingSession | null>(null)
+  const listening = useRef<Listening | null>(null)
   const [muted, setMutedState] = useState(isMuted())
 
   // Release the mic and stop the voice if the page closes.
   useEffect(
     () => () => {
       session.current?.cancel()
+      listening.current?.cancel()
       stopSpeaking()
     },
     [],
@@ -107,7 +121,9 @@ export default function Bolo() {
     stopSpeaking()
     if (mic === 'thinking') return
     if (mic === 'listening') {
-      void finishRecording()
+      // Second tap: stop. Browser speech keeps what it heard.
+      if (listening.current) listening.current.stop()
+      else void finishRecording()
       return
     }
     // No way to take voice at all in this browser.
@@ -118,7 +134,9 @@ export default function Bolo() {
     // A tap before /api/status has loaded reads it now, so an early tap still records.
     const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
     if (stt !== 'openai' || !canRecord()) {
-      useTextBox()
+      // No server speech (no key): browser speech, else the text box (C4.1).
+      if (hasSpeechApi()) void listenInBrowser()
+      else useTextBox()
       return
     }
     try {
@@ -130,23 +148,66 @@ export default function Bolo() {
     }
   }
 
+  /**
+   * Browser speech (C4.1): listen in the chip language, show the text while the shopkeeper speaks, then
+   * send the final text to /api/turn as voice from the browser. `prompt` is shown while it listens.
+   */
+  const listenInBrowser = async (prompt?: string) => {
+    if (listening.current) return
+    const speechLang = SPEECH_LANG[lang]
+    const l = listenOnce(speechLang, (interim) => setTranscript({ text: interim, source: 'browser', lang: speechLang }))
+    listening.current = l
+    setMic('listening')
+    setNotice(prompt ? { kind: 'info', text: prompt } : null)
+    try {
+      const heard = await l.result
+      listening.current = null
+      setMic('thinking')
+      setNotice(null)
+      setTranscript({ text: heard.text, source: 'browser', lang: speechLang })
+      await sendTurn({
+        text: heard.text,
+        language_hint: lang,
+        source: 'voice',
+        stt_provider: 'browser',
+        stt_confidence: heard.confidence,
+      })
+    } catch (err) {
+      const message = BROWSER_STT_MESSAGE[err instanceof SttError ? err.kind : 'failed']
+      if (message) useTextBox(message)
+      else setNotice(null)
+    } finally {
+      listening.current = null
+      setMic('idle')
+    }
+  }
+
   const finishRecording = async () => {
     const s = session.current
     if (!s) return
     session.current = null
     setMic('thinking')
     setNotice({ kind: 'info', text: 'Samjhi rahyo chhu...' })
+    let handedToBrowser = false
     try {
       const rec = await s.stop()
       const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
-      if (res.use_browser && (res.reason === 'key_not_set' || !res.reason)) {
-        // No server speech. C4.1 starts browser speech here.
-        setNotice(null)
-        useTextBox()
+      if (res.use_browser) {
+        // The server could not transcribe (no key, timeout, provider error). The recorded audio cannot go
+        // to browser speech, so ask once more and listen in the browser (C4.1); else the text box.
+        const noKey = res.reason === 'key_not_set' || !res.reason
+        if (hasSpeechApi()) {
+          handedToBrowser = true
+          void listenInBrowser(noKey ? 'Farithi bolo...' : 'Awaaj samjayo nahi. Farithi bolo...')
+        } else if (noKey) {
+          setNotice(null)
+          useTextBox()
+        } else {
+          setNotice({ kind: 'error', text: NOT_HEARD })
+        }
         return
       }
-      if (res.use_browser || !res.text?.trim()) {
-        // timeout, provider_error or an empty transcript
+      if (!res.text?.trim()) {
         setNotice({ kind: 'error', text: NOT_HEARD })
         return
       }
@@ -163,7 +224,8 @@ export default function Bolo() {
       // A network error or a refused upload (audio_too_large). The mic is ready for the next tap.
       setNotice({ kind: 'error', text: NOT_HEARD })
     } finally {
-      setMic('idle')
+      // Browser speech owns the mic state once it has started.
+      if (!handedToBrowser) setMic('idle')
     }
   }
 
@@ -315,7 +377,7 @@ export default function Bolo() {
         source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
         lang={transcript.lang}
         onResend={onResend}
-        busy={sending || saving}
+        busy={sending || saving || mic !== 'idle'}
       />
       {draft && (
         <ConfirmCard
