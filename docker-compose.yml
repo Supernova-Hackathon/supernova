@@ -5,6 +5,8 @@ services:
     image: amazon/dynamodb-local:3.3.2
     command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "./data"]
     working_dir: /home/dynamodblocal
+    # The new named volume is owned by root. The image user cannot write to it, so run as root.
+    user: root
     volumes:
       - dynamodb-data:/home/dynamodblocal/data
     restart: unless-stopped
