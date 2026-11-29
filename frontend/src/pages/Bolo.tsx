@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { commit, editDraft, getStatus, transcribe, turn } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
+import type { CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
-import { paiseFromInput, qtyFromBase, rupees } from '../format'
+import { paiseFromInput, qtyFromBase } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
 import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
+import { isMuted, setMuted, speak, stopSpeaking } from '../voice/browserTts'
+import { savedText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
@@ -17,13 +19,16 @@ export type Lang = 'gu' | 'hi' | 'en'
 /** The chip language as BCP 47, for /api/transcribe. */
 const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
 
-/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
+/** The chip language as a reply form, for text the browser speaks itself (C4.2). */
+const CHIP_FORM: Record<Lang, Language> = { gu: 'gu-Latn', hi: 'hi', en: 'en' }
+
 /** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
 const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
 
 /** A short language code that can go into a `lang` attribute, or undefined. */
 const langAttr = (code: string | null | undefined) => (code && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) ? code : undefined)
 
+/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
 const MIC_MESSAGE = {
   denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
   no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
@@ -62,9 +67,21 @@ export default function Bolo() {
   const { byId: products, reload: reloadProducts } = useProducts()
   const { status } = useStatus()
   const session = useRef<RecordingSession | null>(null)
+  const [muted, setMutedState] = useState(isMuted())
 
-  // Release the mic if the page closes while it records.
-  useEffect(() => () => session.current?.cancel(), [])
+  // Release the mic and stop the voice if the page closes.
+  useEffect(
+    () => () => {
+      session.current?.cancel()
+      stopSpeaking()
+    },
+    [],
+  )
+
+  const toggleMute = () => {
+    setMuted(!muted)
+    setMutedState(!muted)
+  }
 
   // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
   // Add &draft_id=<id> to use a draft that is stored in DynamoDB, so Confirm and Save does a real commit.
@@ -86,6 +103,8 @@ export default function Bolo() {
 
   /** Mic tap (C3.1). First tap records; second tap stops and sends the audio to /api/transcribe. */
   const onMic = async () => {
+    // A mic tap stops the voice at once (C4.2).
+    stopSpeaking()
     if (mic === 'thinking') return
     if (mic === 'listening') {
       void finishRecording()
@@ -164,8 +183,9 @@ export default function Bolo() {
     }
   }
 
-  /** Show the answer of POST /api/turn. Person B decides the action; the page only follows it. */
+  /** Show the answer of POST /api/turn and speak its `say` (C4.2). Person B decides the action. */
   const showTurn = (res: TurnResponse) => {
+    void speak(res.say, res.language)
     if (res.error) {
       setNotice({ kind: 'error', text: res.say || res.error.message })
       return
@@ -212,8 +232,12 @@ export default function Bolo() {
     setSaving(true)
     try {
       const result = await commit({ draft_id: draft.draft_id, confirm_text: 'tap:save', source: 'typed' })
+      // Speak the stored result from the response, never the draft (C4.2, PLAN.md section 7).
+      const language = draft.language ?? CHIP_FORM[lang]
+      const spoken = savedText(result.customer, language)
       setDraft(null)
-      setNotice({ kind: 'ok', text: savedText(result) })
+      setNotice({ kind: 'ok', text: [spoken, ...stockLines(result)].join(' ') })
+      void speak(spoken, language)
       reloadProducts()
     } catch (err) {
       setNotice({ kind: 'error', text: messageFor(err) })
@@ -264,7 +288,17 @@ export default function Bolo() {
 
   return (
     <Page title="Bolo">
-      <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-pressed={!muted}
+          className="min-h-11 shrink-0 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-700"
+        >
+          {muted ? 'Awaaj bandh' : 'Awaaj chalu'}
+        </button>
+      </div>
 
       {notice && (
         <p
@@ -345,18 +379,8 @@ export default function Bolo() {
   )
 }
 
-/** The success message, from the values that the server read back after the write. */
-function savedText(result: CommitResult): string {
-  const parts = ['Saved.']
-  const c = result.customer
-  if (c) {
-    parts.push(
-      c.balance_paise < 0
-        ? `${c.name}: ${rupees(Math.abs(c.balance_paise))} advance jama.`
-        : `${c.name}: Baaki ${rupees(c.balance_paise)}.`,
-    )
-  }
+/** The stock read back after the write: "tel: 18 peti." One line for each product of the entry. */
+function stockLines(result: CommitResult): string[] {
   const byId = Object.fromEntries(result.products.map((p) => [p.id, p]))
-  for (const p of result.products) parts.push(`${productWord(p.id, byId)}: ${qtyFromBase(p.stock_base, p)}.`)
-  return parts.join(' ')
+  return result.products.map((p) => `${productWord(p.id, byId)}: ${qtyFromBase(p.stock_base, p)}.`)
 }
