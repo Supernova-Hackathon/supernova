@@ -1,0 +1,79 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "title": "Text",
+      "type": "string"
+    },
+    "language_hint": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Language Hint"
+    },
+    "source": {
+      "default": "typed",
+      "enum": [
+        "voice",
+        "typed"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "stt_provider": {
+      "default": "typed",
+      "enum": [
+        "openai",
+        "browser",
+        "typed"
+      ],
+      "title": "Stt Provider",
+      "type": "string"
+    },
+    "stt_confidence": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "0 to 1, or null.",
+      "title": "Stt Confidence"
+    },
+    "low_confidence_tokens": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Low Confidence Tokens",
+      "type": "array"
+    },
+    "draft_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Draft Id"
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "TurnRequest",
+  "type": "object"
+}
