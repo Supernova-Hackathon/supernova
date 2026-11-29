@@ -17,7 +17,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..normalize import normalize
+from ..normalize import normalize, romanize
 from . import en, gu, hi
 
 _LANG_MODULES = {"gu": gu, "hi": hi, "en": en}
@@ -105,6 +105,24 @@ def _digits_quarters(tok: str) -> tuple[int, bool] | None:
     return q + quarter, False
 
 
+def _known(tok: str) -> bool:
+    return tok in WORDS or tok in MULTIPLIERS or tok in PREFIXES or tok in FRACTIONS
+
+
+def canon(tok: str) -> str:
+    """The table form of a token. A script word that the tables do not hold is tried romanized, so
+    Hindi words in Gujarati script (`દો` → do) and Gujarati words in Devanagari (`बे` → be) read (B3.5)."""
+    if _known(tok) or tok.isascii():
+        return tok
+    roman = romanize(tok)
+    return roman if _known(roman) else tok
+
+
+def is_number_word(tok: str) -> bool:
+    """A number word, multiplier, prefix or fraction in any script (not digits)."""
+    return _known(canon(tok))
+
+
 def _parse_phrase(
     tokens: list[str], i: int, lang: str | None, confusable: bool = True
 ) -> NumberHit | None:
@@ -123,7 +141,7 @@ def _parse_phrase(
     n = len(tokens)
 
     while i < n:
-        tok = tokens[i]
+        tok = canon(tokens[i])
 
         if tok in PREFIXES and not have_current and lang != "en":
             if has_prefix:

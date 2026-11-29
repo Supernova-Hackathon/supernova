@@ -75,6 +75,51 @@ def is_noise(n: Normalized, stt_confidence: float | None = None, has_draft: bool
 
 
 # ---------------------------------------------------------------------------
+# Queries (B4.1): what a "today" question asks for. Read from the words, so both parsers agree.
+# ---------------------------------------------------------------------------
+
+_FOCUS = {
+    "sold": {"vechayo", "vechaayo", "vechayu", "vechaayu", "vechai", "vechyo", "maal", "sold", "bikya", "bika",
+             "bikaa", "biki", "bike"},
+    "cash": {"cash", "rokda", "rokdaa", "rokad", "nakad", "nagad", "kesh"},
+    "upi": {"upi", "gpay", "googlepay", "phonepe", "paytm", "online"},
+    "credit": {"udhaar", "credit"},
+}
+
+
+def query_focus(n: Normalized) -> str | None:
+    """`sold`, `cash`, `upi` or `credit` when a day question asks for one thing; None for the whole day."""
+    words = set(n.roman) | set(n.tokens)
+    for focus in ("sold", "cash", "upi", "credit"):
+        if words & _FOCUS[focus]:
+            return focus
+    return None
+
+
+# ---------------------------------------------------------------------------
+# No credit advice (B4.4, PLAN.md section 9 rule 7) — before either parser runs
+# ---------------------------------------------------------------------------
+
+_CREDIT = {"udhaar", "credit"}
+# "should I give / give or not": a question about the decision, not a statement of what happened
+_DECIDE_VERBS = {"aapu", "aapun", "apu", "aapvu", "devu", "deu", "dun", "doon", "daun", "dau", "denaa", "dena"}
+_MODALS = {"joie", "joiye", "joiae", "joia", "chahiye", "chaahie", "chaahiye", "chahie", "should"}
+_OR_NOT = {("ke", "nahi"), ("ke", "nahin"), ("ki", "nahi"), ("ki", "nahin"), ("ya", "nahi"), ("ya", "nahin"), ("or", "not")}
+
+
+def is_credit_advice(n: Normalized) -> bool:
+    """ "Ramesh ne udhaar aapu ke nahi?" / "क्या रमेश को उधार दूं?" / "Should I give Ramesh credit?"
+
+    A credit word with a decision word. "Ramesh ne udhaar aapyu" (it happened) is not a question.
+    """
+    words = set(n.roman)
+    if not words & _CREDIT:
+        return False
+    pairs = set(zip(n.roman, n.roman[1:]))
+    return bool(words & _MODALS or words & _DECIDE_VERBS or pairs & _OR_NOT)
+
+
+# ---------------------------------------------------------------------------
 # Checks 4 to 9
 # ---------------------------------------------------------------------------
 
@@ -121,11 +166,39 @@ def decide(draft: Draft, extraction: ExtractionResult | None = None, retries: di
 
 
 # ---------------------------------------------------------------------------
-# Retry counts per draft (in memory; a draft lives 15 minutes)
+# Per-draft memory: retry counts and the working extraction (in memory; a draft lives 15 minutes)
 # ---------------------------------------------------------------------------
 
 _lock = threading.Lock()
 _retries: dict[str, dict[str, int]] = {}
+# The working extraction of each open draft: what the answers and corrections change (B3.1, B3.2).
+# Lost on a restart; the route then parses the draft's raw text again.
+_extractions: dict[str, ExtractionResult] = {}
+
+
+# The session language (B4.2): the language of the last full sentence. One demo shop, no login, so
+# one value for the shop. A short answer ("haan", "450", a name) never changes it.
+_session: dict[str, str | None] = {"language": None}
+
+
+def session_language() -> str | None:
+    with _lock:
+        return _session["language"]
+
+
+def note_language(language: str) -> None:
+    with _lock:
+        _session["language"] = language
+
+
+def remember(draft_id: str, extraction: ExtractionResult) -> None:
+    with _lock:
+        _extractions[draft_id] = extraction
+
+
+def recall(draft_id: str) -> ExtractionResult | None:
+    with _lock:
+        return _extractions.get(draft_id)
 
 
 def retries(draft_id: str) -> dict[str, int]:
@@ -142,9 +215,12 @@ def note_ask(draft_id: str, field_name: str) -> None:
 def forget(draft_id: str) -> None:
     with _lock:
         _retries.pop(draft_id, None)
+        _extractions.pop(draft_id, None)
 
 
 def reset() -> None:
     """Tests only."""
     with _lock:
         _retries.clear()
+        _extractions.clear()
+        _session["language"] = None

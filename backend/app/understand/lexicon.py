@@ -49,10 +49,17 @@ DIRECTIONS: dict[str, tuple[str, ...]] = {
 }
 
 MODES: dict[str, tuple[str, ...]] = {
-    "cash": ("cash", "rokda", "rokdaa", "rokad", "રોકડા", "રોકડ", "nakad", "nagad", "नकद", "नगद", "कैश"),
+    "cash": (
+        "cash", "rokda", "rokdaa", "rokad", "રોકડા", "રોકડ", "nakad", "nagad", "नकद", "नगद", "कैश",
+        # English "cash" as speech-to-text writes it in Gujarati and Devanagari script (B3.5)
+        "કેશ", "કૅશ", "केश", "kesh",
+    ),
     "upi": (
         "gpay", "googlepay", "google pay", "phonepe", "phone pe", "paytm", "upi", "online",
         "ઓનલાઇન", "ઓનલાઈન", "ऑनलाइन", "ओनलाइन",
+        # the app names as speech-to-text writes them in Gujarati and Devanagari script (B3.5)
+        "જીપે", "જી પે", "ગૂગલ પે", "ફોનપે", "ફોન પે", "પેટીએમ", "યુપીઆઈ",
+        "जीपे", "जी पे", "गूगल पे", "फोनपे", "फोन पे", "पेटीएम", "यूपीआई",
     ),
 }
 

@@ -18,6 +18,7 @@ romanized reading of every token for fuzzy matching and logs.
 from __future__ import annotations
 
 import re
+from collections import Counter
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -40,16 +41,34 @@ def _in(ch: str, block: tuple[int, int]) -> bool:
     return block[0] <= ord(ch) <= block[1]
 
 
+def _word_script(word: str) -> str | None:
+    gu = sum(1 for c in word if _in(c, GUJARATI))
+    deva = sum(1 for c in word if _in(c, DEVANAGARI))
+    latn = sum(1 for c in word if c.isascii() and c.isalpha())
+    if not (gu or deva or latn):
+        return None  # a number, a mark: not a content word
+    return max((("gu", gu), ("deva", deva), ("latn", latn)), key=lambda kv: kv[1])[0]
+
+
 def detect_script(text: str) -> str:
-    """Return `gu`, `deva` or `latn` — the script with the most letters."""
-    gu = sum(1 for c in text if _in(c, GUJARATI))
-    deva = sum(1 for c in text if _in(c, DEVANAGARI))
-    latn = sum(1 for c in text if c.isascii() and c.isalpha())
-    if gu and gu >= deva and gu >= latn:
-        return "gu"
-    if deva and deva >= latn:
-        return "deva"
-    return "latn"
+    """Return `gu`, `deva` or `latn` — the script of most content words (B4.2).
+
+    A mixed transcript like "રમેશભાઈ nu ketlu baaki છે?" has 2 Gujarati words and 3 Latin ones: Latin.
+    Digits do not count. A tie goes to the script with more letters.
+    """
+    words = Counter(s for w in text.split() if (s := _word_script(w)))
+    if not words:
+        return "latn"
+    best = max(words.values())
+    tied = [s for s in ("gu", "deva", "latn") if words.get(s) == best]
+    if len(tied) == 1:
+        return tied[0]
+    letters = {
+        "gu": sum(1 for c in text if _in(c, GUJARATI)),
+        "deva": sum(1 for c in text if _in(c, DEVANAGARI)),
+        "latn": sum(1 for c in text if c.isascii() and c.isalpha()),
+    }
+    return max(tied, key=lambda s: letters[s])
 
 
 # --- romanization variants -----------------------------------------------------------------------
@@ -167,7 +186,7 @@ def romanize(token: str) -> str:
 _GU_WORDS = frozenset(
     "chhe nu ne no ni na aapya aapyu lidhu lidha ketlu ketla baaki jama ma maa karavya aavya "
     "malya vechyu vechya hisaab bataavo aaj aaje ane rupiya bachyu thayu kidhu sahi hata chhelli farithi "
-    "rehva".split()
+    "rehva aapu aapun devu joie joiye".split()
 )
 _HI_WORDS = frozenset(
     "hai hain ka ko ki ke diya diye diyaa kitna kitni mein se aaya aaye becha bataao bata kar "
@@ -179,14 +198,25 @@ _EN_WORDS = frozenset(
 )
 
 
+_GU_ONLY = frozenset(
+    "chhe nu aapya aapyu aapi lidhu lidha ketlu ketla karavya karaavyaa ane malya vechyu vechya bachyu "
+    "thayu kidhu hata chhelli farithi rehva aavya aavyo".split()
+)
+_HI_ONLY = frozenset("hai hain diya diye kie kiye kiya rupaye aur kitna kitni mein becha ko ka ki".split())
+
+
 def detect_language(script: str, roman_tokens: list[str]) -> str:
     """Return `gu-Gujr`, `gu-Latn`, `hi` or `en` (work-orders §5.2)."""
     if script == "gu":
         return "gu-Gujr"
-    if script == "deva":
-        return "hi"
     gu = sum(t in _GU_WORDS for t in roman_tokens)
     hi = sum(t in _HI_WORDS for t in roman_tokens)
+    if script == "deva":
+        # Speech-to-text can write Gujarati speech in Devanagari ("रमेशभाई ए 450 आप्या", B3.5).
+        # Only words that one language alone uses decide it ("ne" and "jama" are in both).
+        gu_only = sum(t in _GU_ONLY for t in roman_tokens)
+        hi_only = sum(t in _HI_ONLY for t in roman_tokens)
+        return "gu-Gujr" if gu_only > hi_only else "hi"
     en = sum(t in _EN_WORDS for t in roman_tokens)
     if en > gu and en > hi:
         return "en"
@@ -208,6 +238,8 @@ class Normalized:
     language: str  # gu-Gujr | gu-Latn | hi | en
     # (index of the name token, honorific as spoken) — kept so the reply can say "Ramesh bhai".
     honorifics: list[tuple[int, str]] = field(default_factory=list)
+    # Token indexes that start a new clause after a comma, a danda or a full stop ("…aapya, 2 peti tel").
+    breaks: list[int] = field(default_factory=list)
 
     @property
     def text(self) -> str:
@@ -218,19 +250,46 @@ def _clean(text: str) -> str:
     text = unicodedata.normalize("NFC", text).translate(_MARKS).translate(_DIGITS).lower()
     text = re.sub(r"(?<=\d),(?=\d)", "", text)  # 1,850 → 1850
     text = re.sub(r"\b(rs|inr)\.?(?=\d)", r"\1 ", text)  # rs450 → rs 450 (₹, /- and - become spaces below)
-    # keep letters, combining marks (matras, virama), digits and "."; everything else is a space
-    text = "".join(c if unicodedata.category(c)[0] in "LMN" or c == "." else " " for c in text)
-    text = re.sub(r"(?<!\d)\.|\.(?!\d)", " ", text)  # "." survives only inside a number
+    # a clause mark (comma, danda, ; ? ! and a "." outside a number) becomes a break token
+    text = re.sub(r"(?<!\d)\.|\.(?!\d)", f" {_BREAK} ", text)
+    text = re.sub(r"[,;?!।॥|]", f" {_BREAK} ", text)
+    # keep letters, combining marks (matras, virama), digits, "." and the break; everything else is a space
+    text = "".join(c if unicodedata.category(c)[0] in "LMN" or c in "." + _BREAK else " " for c in text)
     return text
+
+
+_BREAK = "‖"  # ‖ — never in speech; marks a clause break between tokens
+
+# Multiplier words that speech-to-text glues to the number before them: ચારસો, chaarso, पांचसौ.
+_GLUED = ("hazaar", "hajaar", "hajar", "hazar", "lakh", "sau", "so", "હજાર", "લાખ", "સો", "हजार", "लाख", "सौ")
+
+
+def _split_glued_number(token: str) -> list[str]:
+    """`ચારસો` → [`ચાર`, `સો`]; `behazaar` → [`be`, `hazaar`]. Only when the front is a number word."""
+    from . import numbers  # late import: numbers imports this module
+
+    if numbers.is_number_word(token):
+        return [token]
+    for tail in _GLUED:
+        if token.endswith(tail) and len(token) > len(tail):
+            head = token[: -len(tail)]
+            if numbers.is_number_word(head):
+                return [head, tail]
+    return [token]
 
 
 def normalize(text: str) -> Normalized:
     cleaned = _clean(text or "")
     tokens: list[str] = []
     honorifics: list[tuple[int, str]] = []
+    breaks: list[int] = []
     for raw_tok in cleaned.split():
+        if raw_tok == _BREAK:
+            if tokens and (not breaks or breaks[-1] != len(tokens)):
+                breaks.append(len(tokens))
+            continue
         tok = VARIANTS.get(raw_tok, raw_tok)
-        parts = _split_honorific(tok)
+        parts = [p for part in _split_honorific(tok) for p in _split_glued_number(part)]
         for j, part in enumerate(parts):
             part = VARIANTS.get(part, part)
             if part in HONORIFICS and tokens and j > 0:
@@ -247,6 +306,7 @@ def normalize(text: str) -> Normalized:
         script=script,
         language=detect_language(script, roman),
         honorifics=honorifics,
+        breaks=[b for b in breaks if b < len(tokens)],
     )
 
 
