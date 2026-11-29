@@ -1,0 +1,1144 @@
+{
+  "version": 1,
+  "notes": [
+    "Expected ExtractionResult per PLAN.md section 6.1. Amounts in paise, quantities in the unit named.",
+    "Compare: intent, customer.match_id, payment.amount_paise, payment.mode, items[].product_id/qty/unit, missing.",
+    "Do not compare confidence, text or parser: they vary by parser.",
+    "payment.mode null = the sentence does not say; amount_paise null on cash_sale = computed by draft_builder.",
+    "query_stock items carry product_id only; qty and unit are null.",
+    "PLAN.md section 12 scenarios 8 (blank speech), 9 (this set) and 10 ('na, 850 hata') are not single extractions and are tested in the dialog.",
+    "source: plan = PLAN.md, task = a task done test, invented = written for B1.6. Replace invented rows with the team's real sentences from reference/utterances-raw.txt and the 5 Prompt sentences when they are available."
+  ],
+  "utterances": [
+    {
+      "id": "u01",
+      "group": "gu-Latn",
+      "text": "Amit bhai e 1000 jama karavya",
+      "source": "plan",
+      "scenario": 1,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Amit bhai",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 100000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u02",
+      "group": "gu-Latn",
+      "text": "Mohan ne 2 box biscuit credit par aapya",
+      "source": "plan",
+      "scenario": 2,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "Mohan",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "2 box biscuit",
+            "product_id": "p_biscuit",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u03",
+      "group": "gu-Latn",
+      "text": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "source": "plan",
+      "scenario": 3,
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u04",
+      "group": "gu-Latn",
+      "text": "Ramesh bhai nu ketlu baaki chhe?",
+      "source": "plan",
+      "scenario": 4,
+      "expected": {
+        "intent": "query_balance",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u05",
+      "group": "gu-Latn",
+      "text": "Ramesh e 500 aapya",
+      "source": "plan",
+      "scenario": 5,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Ramesh",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 50000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u06",
+      "group": "gu-Latn",
+      "text": "Aaj no total hisaab bataavo",
+      "source": "plan",
+      "scenario": 6,
+      "expected": {
+        "intent": "query_day",
+        "customer": null,
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u07",
+      "group": "gu-Latn",
+      "text": "10 bori chokha aavya",
+      "source": "plan",
+      "scenario": 7,
+      "expected": {
+        "intent": "restock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "10 bori chokha",
+            "product_id": "p_rice",
+            "qty": 10,
+            "unit": "bori",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u08",
+      "group": "gu-Latn",
+      "text": "Tel ketlu bachyu chhe?",
+      "source": "plan",
+      "scenario": null,
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "tel",
+            "product_id": "p_oil",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u09",
+      "group": "gu-Latn",
+      "text": "Ramesh ne udhaar aapyu",
+      "source": "plan",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "Ramesh",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [
+          "items"
+        ],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u10",
+      "group": "gu-Latn",
+      "text": "3 packet dudh cash ma vechya",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "cash_sale",
+        "customer": null,
+        "payment": {
+          "amount_paise": null,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "3 packet dudh",
+            "product_id": "p_milk",
+            "qty": 3,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u11",
+      "group": "gu-Gujr",
+      "text": "રમેશભાઈએ ૪૫૦ આપ્યા",
+      "source": "task",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "રમેશભાઈ",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u12",
+      "group": "gu-Gujr",
+      "text": "અમિત ભાઈએ ૧૦૦૦ જમા કરાવ્યા",
+      "source": "plan",
+      "scenario": 1,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "અમિત ભાઈ",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 100000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u13",
+      "group": "gu-Gujr",
+      "text": "મોહનભાઈને ૨ પેટી તેલ ઉધાર આપ્યું",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "મોહનભાઈ",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "૨ પેટી તેલ",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u14",
+      "group": "gu-Gujr",
+      "text": "સુરેશભાઈ નું કેટલું બાકી છે?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_balance",
+        "customer": {
+          "text": "સુરેશભાઈ",
+          "match_id": "c_suresh",
+          "candidates": [
+            "c_suresh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u15",
+      "group": "gu-Gujr",
+      "text": "આજે કેટલા પૈસા રોકડા આવ્યા?",
+      "source": "plan",
+      "scenario": null,
+      "expected": {
+        "intent": "query_day",
+        "customer": null,
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u16",
+      "group": "gu-Gujr",
+      "text": "ખાંડ કેટલી બચી છે?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "ખાંડ",
+            "product_id": "p_sugar",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u17",
+      "group": "gu-Gujr",
+      "text": "૫ બોરી લોટ આવ્યો",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "restock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "૫ બોરી લોટ",
+            "product_id": "p_atta",
+            "qty": 5,
+            "unit": "bori",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u18",
+      "group": "gu-Gujr",
+      "text": "૨ કિલો ખાંડ રોકડા માં વેચી",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "cash_sale",
+        "customer": null,
+        "payment": {
+          "amount_paise": null,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "૨ કિલો ખાંડ",
+            "product_id": "p_sugar",
+            "qty": 2,
+            "unit": "kg",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u19",
+      "group": "gu-Gujr",
+      "text": "રમેશભાઈ એ ૫૦૦ રોકડા આપ્યા અને ૩ પેકેટ બિસ્કિટ ઉધાર લીધા",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "રમેશભાઈ",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 50000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "૩ પેકેટ બિસ્કિટ",
+            "product_id": "p_biscuit",
+            "qty": 3,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u20",
+      "group": "gu-Gujr",
+      "text": "અમિતભાઈ એ દોઢ હજાર ઓનલાઇન જમા કર્યા",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "અમિતભાઈ",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 150000,
+          "mode": "upi",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u21",
+      "group": "hi",
+      "text": "रमेश भाई ने 500 रुपये जमा किए",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "रमेश भाई",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 50000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u22",
+      "group": "hi",
+      "text": "मोहन भाई को 2 पैकेट दूध उधार दिया",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "मोहन भाई",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "2 पैकेट दूध",
+            "product_id": "p_milk",
+            "qty": 2,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u23",
+      "group": "hi",
+      "text": "अमित भाई का कितना बाकी है?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_balance",
+        "customer": {
+          "text": "अमित भाई",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u24",
+      "group": "hi",
+      "text": "आज का पूरा हिसाब बताओ",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_day",
+        "customer": null,
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u25",
+      "group": "hi",
+      "text": "चीनी कितनी बची है?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "चीनी",
+            "product_id": "p_sugar",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u26",
+      "group": "hi",
+      "text": "Suresh bhai ne dhai sau rupaye nakad diye",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Suresh bhai",
+          "match_id": "c_suresh",
+          "candidates": [
+            "c_suresh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 25000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u27",
+      "group": "hi",
+      "text": "5 kilo chawal cash mein becha",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "cash_sale",
+        "customer": null,
+        "payment": {
+          "amount_paise": null,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "5 kilo chawal",
+            "product_id": "p_rice",
+            "qty": 5,
+            "unit": "kg",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u28",
+      "group": "hi",
+      "text": "20 packet biskut aaye hain",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "restock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "20 packet biskut",
+            "product_id": "p_biscuit",
+            "qty": 20,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u29",
+      "group": "en",
+      "text": "Amit paid two thousand in cash",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Amit",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 200000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "en",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u30",
+      "group": "en",
+      "text": "Give Mohan 3 packets of milk on credit",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "Mohan",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "3 packets of milk",
+            "product_id": "p_milk",
+            "qty": 3,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "en",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u31",
+      "group": "en",
+      "text": "How much stock of rice is left?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "rice",
+            "product_id": "p_rice",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "en",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u32",
+      "group": "en",
+      "text": "Received 2 cartons of oil",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "restock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "2 cartons of oil",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "en",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u33",
+      "group": "mixed",
+      "text": "Ramesh bhai ka 1,850 payment phonepe se aaya",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 185000,
+          "mode": "upi",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u34",
+      "group": "mixed",
+      "text": "Suresh bhai ne 2 kilo khand credit par aapi",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "Suresh bhai",
+          "match_id": "c_suresh",
+          "candidates": [
+            "c_suresh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "2 kilo khand",
+            "product_id": "p_sugar",
+            "qty": 2,
+            "unit": "kg",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u35",
+      "group": "mixed",
+      "text": "Mohan bhai e 300 cash aapya and 1 peti tel udhaar",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Mohan bhai",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 30000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "1 peti tel",
+            "product_id": "p_oil",
+            "qty": 1,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u36",
+      "group": "mixed",
+      "text": "Amit bhai ne 200 GPay karya ane 5 packet biscuit udhaar lidha",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Amit bhai",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.9
+        },
+        "payment": {
+          "amount_paise": 20000,
+          "mode": "upi",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "5 packet biscuit",
+            "product_id": "p_biscuit",
+            "qty": 5,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u37",
+      "group": "mixed",
+      "text": "Today total cash kitna aaya?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_day",
+        "customer": null,
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u38",
+      "group": "mixed",
+      "text": "Mohan bhai ka balance ketlu chhe?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_balance",
+        "customer": {
+          "text": "Mohan bhai",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u39",
+      "group": "mixed",
+      "text": "Atta nu stock kitna bacha hai?",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "atta",
+            "product_id": "p_atta",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "u40",
+      "group": "mixed",
+      "text": "રમેશભાઈ ને 2 bori chokha credit ma",
+      "source": "invented",
+      "scenario": null,
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "રમેશભાઈ",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.9
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "2 bori chokha",
+            "product_id": "p_rice",
+            "qty": 2,
+            "unit": "bori",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    }
+  ]
+}

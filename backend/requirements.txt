@@ -5,3 +5,4 @@ boto3==1.44.13
 openai==3.60.0
 python-multipart==0.0.34
 tzdata==2026.6
+rapidfuzz==3.13.0
