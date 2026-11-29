@@ -4,6 +4,7 @@ import { messageFor } from '../api/messages'
 import type { Customer, Entry, Product } from '../api/types'
 import EntryRow, { reversedIds } from '../components/EntryRow'
 import Page from '../components/Page'
+import SharePanel from '../components/SharePanel'
 import { rupees } from '../format'
 import { useProducts } from '../hooks/useProducts'
 
@@ -93,6 +94,7 @@ function History({
       <p className="text-2xl">
         <BalanceText paise={customer.balance_paise} />
       </p>
+      <SharePanel customerId={customer.id} />
 
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !entries && <p className="text-stone-500">Loading…</p>}

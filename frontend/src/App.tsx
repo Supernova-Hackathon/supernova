@@ -4,6 +4,7 @@ import Aaj from './pages/Aaj'
 import Bolo from './pages/Bolo'
 import Khata from './pages/Khata'
 import Report from './pages/Report'
+import Statement from './pages/Statement'
 import Stock from './pages/Stock'
 
 const PAGES: Record<Tab, () => JSX.Element> = {
@@ -14,7 +15,15 @@ const PAGES: Record<Tab, () => JSX.Element> = {
   report: Report,
 }
 
+/** /s/<token> is the read-only customer statement (C4.4): no tabs, no login. nginx serves index.html. */
+const STATEMENT = /^\/s\/([^/]+)\/?$/.exec(location.pathname)
+
 export default function App() {
+  if (STATEMENT) return <Statement token={decodeURIComponent(STATEMENT[1])} />
+  return <Shop />
+}
+
+function Shop() {
   // The Bolo tab opens first (C1.3).
   const [tab, setTab] = useState<Tab>('bolo')
   const Current = PAGES[tab]
