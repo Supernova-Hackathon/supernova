@@ -43,7 +43,7 @@ from app.ledger import commit as ledger
 from app.ledger import repo, totals
 from app.providers import router as providers
 from app.providers.llm import rules
-from app.understand import clarify, dialog, draft_builder, lexicon, numbers, openai_parser, replies, rules_parser
+from app.understand import clarify, dialog, draft_builder, lexicon, openai_parser, replies, rules_parser
 from app.understand.normalize import Normalized, normalize, romanize
 
 router = APIRouter(tags=["turn"])
@@ -87,6 +87,7 @@ def turn(body: TurnRequest) -> TurnResponse:
     # 3. Extract.
     extraction = _extract(body.text)
     extraction = clarify.mark_low_confidence(extraction, body.text, body.low_confidence_tokens)
+    extraction = clarify.mark_unclear_numbers(extraction, body.text)  # never confirm a guessed number
     if extraction.intent is None:
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
     if extraction.intent in QUERY_INTENTS:
@@ -195,14 +196,10 @@ def _say(decision: dialog.Decision, draft: Draft, extraction: ExtractionResult |
 
 
 def _alt_amount(raw_text: str, paise: int | None) -> int | None:
-    """The other reading of a two-reading number ("saadhi aath so": ₹850 or ₹60), in paise."""
+    """The other reading of a doubtful amount ("saadhi aath so": ₹850 or ₹60; "450 ke 850"), in paise."""
     if paise is None:
         return None
-    n = normalize(raw_text)
-    for hit in numbers.parse(n.tokens, n.language):
-        if hit.ambiguous and hit.value is not None and hit.value * 100 == paise and hit.alt is not None:
-            return hit.alt * 100
-    return None
+    return clarify.number_doubt(raw_text, paise)[1]
 
 
 def _question(field: str, draft: Draft, extraction: ExtractionResult | None, lang: str) -> str:

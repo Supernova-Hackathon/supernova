@@ -240,9 +240,13 @@ def _items(n: Normalized, c: Clause, sale_units: dict[str, str]) -> tuple[list[E
     used: list[numbers.NumberHit] = []
     uncertain: list[str] = []
     for pos, pid in c.products:
-        # The unit is the nearest unit word before the product (skipping "of"), else the one right after it.
+        # The unit is the nearest unit word before the product (skipping "of"), else one up to 3 words
+        # after it with no other product between: "atta 10 kg", "dudh na 10 packet" (B5.1).
         unit = next(((i, u) for i, u in reversed(c.units) if i < pos and pos - i <= 3), None)
-        unit = unit or next(((i, u) for i, u in c.units if i > pos and i - pos <= 1), None)
+        others = {p for p, _ in c.products if p != pos}
+        unit = unit or next(
+            ((i, u) for i, u in c.units if i > pos and i - pos <= 3 and not any(pos < p < i for p in others)), None
+        )
         anchor = unit[0] if unit and unit[0] < pos else pos
         qty_hit = next((h for h in reversed(c.numbers) if h.end <= anchor and anchor - h.end <= 1 and h not in used), None)
         if qty_hit is None and unit and unit[0] > pos:
@@ -274,6 +278,13 @@ def _line(n: Normalized, c: Clause, has_customer: bool, sale_units: dict[str, st
     credit = "credit" in c.directions or bool(c.words & CREDIT_TAKE_WORDS)
     sale = bool(c.words & SALE_WORDS)
     arrival = bool(c.words & ARRIVAL_WORDS) or "payment_in" in c.directions
+
+    # Goods found only by a fuzzy spelling match, with no number, unit, money or deal word around
+    # them, are not an entry: "Hello hello mic testing" must not become a restock (B5.3).
+    only_fuzzy = items and all(pos in c.fuzzy for pos, _ in c.products)
+    if only_fuzzy and not (c.numbers or c.units or c.directions or c.modes or credit or sale or arrival):
+        items = []
+        uncertain = [u for u in uncertain if not u.startswith("items[")]
 
     if items:
         if credit:

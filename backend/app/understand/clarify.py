@@ -261,3 +261,59 @@ def mark_low_confidence(e: ExtractionResult, text: str, low_tokens: Iterable[str
             if item.qty == hit.value and f"items[{i}].qty" not in uncertain:
                 uncertain.append(f"items[{i}].qty")
     return e.model_copy(update={"uncertain": uncertain})
+
+
+# ---------------------------------------------------------------------------
+# Never confirm a guessed number (B5.3) — checked on the transcript, after either parser
+# ---------------------------------------------------------------------------
+
+# A word between two numbers that offers a choice: "450 ke 850", "450 ya 850", "450 or 850".
+_EITHER = frozenset({"ke", "ya", "yaa", "or", "athva", "athvaa", "કે", "અથવા", "या", "अथवा"})
+
+
+def _paise(hit: numbers.NumberHit) -> int:
+    return hit.value * 100 if hit.value is not None else hit.quarters * 25
+
+
+def number_doubt(text: str, paise: int) -> tuple[bool, int | None]:
+    """Is the amount `paise` a guess from `text`? Returns (doubt, the other reading in paise or None).
+
+    A doubt: a two-reading word ("saadhi aath so"), an amount that is not whole rupees ("saadi... 50",
+    "4.5", "dodh"), two numbers side by side ("chaar pachaas", "450 850") or a choice between two
+    ("450 ke 850"). The parser's pick is never trusted then: the dialog asks.
+    """
+    n = normalize(text)
+    hits = numbers.parse(n.tokens, n.language)
+    for i, hit in enumerate(hits):
+        if _paise(hit) != paise:
+            continue
+        if hit.ambiguous:
+            return True, hit.alt * 100 if hit.alt is not None else None
+        if hit.value is None:
+            return True, None
+        for other in (hits[i - 1] if i else None, hits[i + 1] if i + 1 < len(hits) else None):
+            if other is None:
+                continue
+            lo, hi = (hit, other) if other.start > hit.start else (other, hit)
+            gap, gap_roman = n.tokens[lo.end : hi.start], n.roman[lo.end : hi.start]
+            if not gap or (len(gap) == 1 and (gap[0] in _EITHER or gap_roman[0] in _EITHER)):
+                return True, _paise(other)
+        return paise % 100 != 0, None
+    # No clean number in the words gives this amount: a parser (or a model) worked it out. Ask.
+    return True, None
+
+
+def mark_unclear_numbers(e: ExtractionResult, text: str) -> ExtractionResult:
+    """Make a guessed payment amount or item quantity uncertain, whichever parser read it."""
+    uncertain = list(e.uncertain)
+    if e.payment is not None and e.payment.amount_paise is not None and "payment.amount_paise" not in uncertain:
+        if number_doubt(text, e.payment.amount_paise)[0]:
+            uncertain.append("payment.amount_paise")
+    for i, item in enumerate(e.items):
+        field = f"items[{i}].qty"
+        # A count is checked like rupees: qty 7 is "₹7" against the same words ("saat" or "saath"?).
+        if item.qty is not None and field not in uncertain and number_doubt(text, item.qty * 100)[0]:
+            uncertain.append(field)
+    if uncertain == list(e.uncertain):
+        return e
+    return e.model_copy(update={"uncertain": uncertain})
