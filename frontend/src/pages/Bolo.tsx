@@ -1,7 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { Draft } from '../api/types'
+import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
+import { useProducts } from '../hooks/useProducts'
 
 export type Lang = 'gu' | 'hi' | 'en'
 
@@ -14,8 +17,17 @@ const LANGS: { id: Lang; label: string }[] = [
 export default function Bolo() {
   const [lang, setLang] = useState<Lang>('gu')
   const [mic, setMic] = useState<MicState>('idle')
-  const [draft, setDraft] = useState('')
+  const [text, setText] = useState('')
   const [transcript, setTranscript] = useState({ text: '', source: '' })
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const { byId: products } = useProducts()
+
+  // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
+  useEffect(() => {
+    if (import.meta.env.DEV && new URLSearchParams(location.search).get('fixture') === '1') {
+      import('../fixtures/hero_draft.json').then((m) => setDraft(m.default as Draft))
+    }
+  }, [])
 
   // C3.1 replaces this toggle with the recorder.
   const onMic = () => setMic((m) => (m === 'idle' ? 'listening' : 'idle'))
@@ -23,17 +35,21 @@ export default function Bolo() {
   // C2.x sends the text to /api/turn with language_hint = lang.
   const onSend = (e: FormEvent) => {
     e.preventDefault()
-    const text = draft.trim()
-    if (!text) return
-    setTranscript({ text, source: 'Typed' })
-    setDraft('')
+    const typed = text.trim()
+    if (!typed) return
+    setTranscript({ text: typed, source: 'Typed' })
+    setText('')
   }
 
   return (
     <Page title="Bolo">
       <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
 
-      <Transcript text={transcript.text} source={transcript.source} />
+      {draft ? (
+        <ConfirmCard draft={draft} products={products} />
+      ) : (
+        <Transcript text={transcript.text} source={transcript.source} />
+      )}
 
       <div className="flex justify-center py-4">
         <MicButton state={mic} onPress={onMic} />
@@ -47,8 +63,8 @@ export default function Bolo() {
         <input
           id="bolo-text"
           type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
           placeholder="Ramesh bhai ne 450 rupiya…"
           autoComplete="off"
           enterKeyHint="send"
@@ -56,7 +72,7 @@ export default function Bolo() {
         />
         <button
           type="submit"
-          disabled={!draft.trim()}
+          disabled={!text.trim()}
           className="btn min-h-14 bg-teal-700 text-white disabled:bg-stone-300"
         >
           Send
