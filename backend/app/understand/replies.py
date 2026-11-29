@@ -211,11 +211,12 @@ T: dict[str, dict[str, str]] = {
         "hi": "सही है?",
         "en": "Is that right?",
     },
+    # B4.3: "Stock ma 1 j peti chhe. Chhata save karu?"
     "confirm.low_stock": {
-        "gu-Latn": "Stock ma {left} j chhe. Chhata save karu?",
-        "gu-Gujr": "સ્ટોકમાં {left} જ છે. છતાં સેવ કરું?",
-        "hi": "स्टॉक में {left} ही है. फिर भी सेव करूं?",
-        "en": "Only {left} in stock. Save anyway?",
+        "gu-Latn": "Stock ma {qty} j {unit} chhe. Chhata save karu?",
+        "gu-Gujr": "સ્ટોકમાં {qty} જ {unit} છે. છતાં સેવ કરું?",
+        "hi": "स्टॉक में {qty} ही {unit} है. फिर भी सेव करूं?",
+        "en": "Only {qty} {unit} in stock. Save anyway?",
     },
     "line.payment": {
         "gu-Latn": "{amount}{mode} jama",
@@ -439,7 +440,7 @@ def line_text(line: DraftLine, lang: str) -> str:
     return say(f"line.{line.kind}", lang, qty=qty, product=product, amount=amount, mode=_mode(line.mode, lang))
 
 
-def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] = ()) -> str:
+def confirm(draft: Draft, low_stock: tuple[int, str] | None = None, aliases: Iterable[str] = ()) -> str:
     """The read-back of a full draft, e.g. the done test of B2.4:
 
     "Ramesh bhai, ₹450 cash jama, 2 peti tel udhaar, ₹3,700. Baaki ₹4,500 thase. Sahi chhe?"
@@ -448,7 +449,9 @@ def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] =
     parts = [line_text(line, lang) for line in draft.lines]
     head = ", ".join(([address(draft.customer.name, lang, aliases)] if draft.customer else []) + parts)
     if low_stock:
-        tail = say("confirm.low_stock", lang, left=low_stock)
+        qty, unit = low_stock  # the stock before the sale, in the line's unit
+        unit_word = qty_unit(qty, unit, lang).split(" ", 1)[1] if unit else ""
+        tail = say("confirm.low_stock", lang, qty=qty, unit=unit_word)
     elif draft.customer is not None and draft.balance_after_paise is not None:
         if draft.balance_after_paise < 0:
             tail = say("confirm.advance", lang, balance=money(-draft.balance_after_paise))

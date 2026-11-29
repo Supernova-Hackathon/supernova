@@ -60,8 +60,10 @@ def turn(body: TurnRequest) -> TurnResponse:
     lang = _language(n, draft, body.language_hint)
 
     # 1. Empty or noise: never parse it, make no draft.
-    # A card that sends a draft id (open or expired) is answering: one word is enough.
-    if dialog.is_noise(n, body.stt_confidence, has_draft=bool(body.draft_id)):
+    # A card that sends a draft id (open or expired) is answering, and a global word ("undo",
+    # "cancel") is a whole command: one word is enough for either.
+    one_word_ok = bool(body.draft_id) or lexicon.global_intent(n.tokens) is not None
+    if dialog.is_noise(n, body.stt_confidence, has_draft=one_word_ok):
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
 
     # 2. Global intent: handle and stop.
@@ -175,7 +177,7 @@ def _say(decision: dialog.Decision, draft: Draft, extraction: ExtractionResult |
         left = None
         if decision.low_stock is not None:
             c = decision.low_stock
-            left = replies.qty_unit(max(c.before, 0), c.unit, lang)
+            left = (max(c.before, 0), c.unit)
         stored = repo.get_customer(draft.customer.id) if draft.customer else None
         return replies.confirm(draft, low_stock=left, aliases=stored.aliases if stored else ()), candidates
     if decision.action == "choose":
