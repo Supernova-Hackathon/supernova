@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import AdminLog from '../components/AdminLog'
 import DayActions from '../components/DayActions'
 import DayTiles from '../components/DayTiles'
 import Page from '../components/Page'
@@ -10,6 +12,7 @@ import { useProducts } from '../hooks/useProducts'
 export default function Report() {
   const { data, error } = useDaySummary()
   const { byId: products } = useProducts()
+  const [details, setDetails] = useState(false)
   const changes = data?.summary.stock_changes ?? []
 
   /** Base units in the product's sale unit when the product is known, else in the base unit. */
@@ -57,8 +60,18 @@ export default function Report() {
       )}
 
       {/* The Setup status panel stays at the bottom of the Report tab (C1.5). Not printed. */}
-      <div className="mt-2 print:hidden">
+      <div className="mt-2 flex flex-col gap-3 print:hidden">
         <SetupStatus />
+        {/* The admin view (C5.4), behind a Details button. */}
+        <button
+          type="button"
+          onClick={() => setDetails((d) => !d)}
+          aria-expanded={details}
+          className="btn min-h-12 border-2 border-stone-300 bg-white text-stone-700"
+        >
+          {details ? 'Details bandh karo' : 'Details'}
+        </button>
+        {details && <AdminLog />}
       </div>
     </Page>
   )
