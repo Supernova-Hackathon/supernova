@@ -25,10 +25,15 @@ function linePaths(lines: DraftLine[]): string[] {
 }
 
 /** True if `path` or a field inside it is uncertain or missing. "amount" and "items" are missing-list words. */
-function flagged(draft: Draft, path: string): boolean {
+function flagged(draft: Draft, path: string, productId?: string | null): boolean {
   const hit = (p: string) => p === path || p.startsWith(`${path}.`) || path.startsWith(`${p}.`)
   if (draft.uncertain.some(hit) || draft.missing.some(hit)) return true
+  // "amount" in uncertain: a stated total does not match qty × rate (draft_builder). Check every amount.
+  if (path.endsWith('.amount_paise') && draft.uncertain.includes('amount')) return true
+  // "amount" in missing: the payment has no amount (rules_parser).
   if (path.startsWith('payment') && draft.missing.includes('amount')) return true
+  // "pack_size:<product>:<unit>" in missing: the size of that unit is not known. Check the quantity.
+  if (productId && path.endsWith('.qty') && draft.missing.some((m) => m.startsWith(`pack_size:${productId}:`))) return true
   return path.startsWith('items[') && draft.missing.includes('items')
 }
 
@@ -150,7 +155,7 @@ function LineText({
 
   const goods = (
     <>
-      <FieldChip field={`${path}.qty`} uncertain={flagged(draft, `${path}.qty`)}>
+      <FieldChip field={`${path}.qty`} uncertain={flagged(draft, `${path}.qty`, line.product_id)}>
         {line.qty ?? '?'} {line.unit ?? ''}
       </FieldChip>{' '}
       <FieldChip field={`${path}.product_id`} uncertain={flagged(draft, `${path}.product_id`)}>
