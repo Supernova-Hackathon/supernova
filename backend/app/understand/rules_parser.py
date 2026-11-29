@@ -139,10 +139,14 @@ def _mark_fuzzy_products(n: Normalized, marks: list[Mark], skip: int | None) -> 
 def _clauses(n: Normalized, marks: list[Mark]) -> list[Clause]:
     bounds: list[tuple[int, int]] = []
     start = 0
+    breaks = set(n.breaks)  # a comma or a danda splits clauses too: "…aapya, 2 peti tel udhaar" (B3.5)
     for i, m in enumerate(marks):
         if m.kind == "joiner":
             bounds.append((start, i))
             start = i + 1
+        elif i in breaks and i > start:
+            bounds.append((start, i))
+            start = i
     bounds.append((start, len(marks)))
 
     hits = [h for h in numbers.parse(n.tokens, n.language) if not any(marks[j].kind for j in range(h.start, h.end))]

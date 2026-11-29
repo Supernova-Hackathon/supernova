@@ -1,0 +1,488 @@
+{
+  "version": 1,
+  "notes": [
+    "Synthetic speech-to-text output for the forms of B3.5. Replace with the A3.3 run once reference/audio/ has the team recordings.",
+    "form names the speech-to-text form under test. spoken is what was said; text is what the model wrote.",
+    "Compare with app.understand.compare (intent, customer, amount, mode, items, missing).",
+    "Demo names only."
+  ],
+  "transcripts": [
+    {
+      "id": "t01",
+      "form": "gu-words-glued",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "રમેશભાઈ ને ચારસો પચાસ રૂપિયા કેશ આપ્યા અને દો પેટી તેલ ઉધાર લીધું",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t02",
+      "form": "gu-digits",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "રમેશભાઈ ને 450 રૂપિયા રોકડા આપ્યા અને 2 પેટી તેલ ઉધાર લીધું",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t03",
+      "form": "gu-script-digits",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "રમેશભાઈએ ₹૪૫૦ રોકડા આપ્યા, ૨ પેટી તેલ ઉધાર.",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t04",
+      "form": "gu-in-devanagari",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "रमेशभाई ने 450 रूपिया कैश आप्या अने 2 पेटी तेल उधार लीधु",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t05",
+      "form": "latin-punctuation",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "Ramesh bhai ne, 450 rupiya cash aapya, ane 2 peti tel udhaar lidhu.",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t06",
+      "form": "latin-glued",
+      "spoken": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+      "text": "Rameshbhai ne chaarso pachaas rupiya cash aapya ane be peti tel udhaar lidhu",
+      "source": "synthetic",
+      "expected": {
+        "intent": "mixed",
+        "customer": {
+          "text": "Ramesh bhai",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 45000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [
+          {
+            "text": "2 peti tel",
+            "product_id": "p_oil",
+            "qty": 2,
+            "unit": "peti",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t07",
+      "form": "rs-mark",
+      "spoken": "Ramesh e 500 aapya",
+      "text": "Ramesh e Rs. 500/- aapya",
+      "source": "synthetic",
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Ramesh",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 50000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t08",
+      "form": "rupee-sign-comma",
+      "spoken": "Amit bhai e 1000 jama karavya",
+      "text": "Amit bhai e ₹1,000 jama karavya.",
+      "source": "synthetic",
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "Amit bhai",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 100000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t09",
+      "form": "gu-in-devanagari",
+      "spoken": "Amit bhai e be hazaar jama karavya",
+      "text": "अमितभाई ए बे हजार जमा कराव्या",
+      "source": "synthetic",
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "अमितभाई",
+          "match_id": "c_amit",
+          "candidates": [
+            "c_amit"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 200000,
+          "mode": null,
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t10",
+      "form": "hi-in-gujarati",
+      "spoken": "Mohan bhai ko do packet doodh udhaar diya",
+      "text": "મોહન ભાઈ કો દો પેકેટ દૂધ ઉધાર દિયા",
+      "source": "synthetic",
+      "expected": {
+        "intent": "credit_sale",
+        "customer": {
+          "text": "મોહન ભાઈ",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.95
+        },
+        "payment": null,
+        "items": [
+          {
+            "text": "દો પેકેટ દૂધ",
+            "product_id": "p_milk",
+            "qty": 2,
+            "unit": "packet",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t11",
+      "form": "hi-devanagari-danda",
+      "spoken": "Suresh bhai ne dhai sau rupaye nakad diye",
+      "text": "सुरेश भाई ने ढाई सौ रुपये नकद दिए।",
+      "source": "synthetic",
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "सुरेश भाई",
+          "match_id": "c_suresh",
+          "candidates": [
+            "c_suresh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 25000,
+          "mode": "cash",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "hi",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t12",
+      "form": "gu-words",
+      "spoken": "Mohan bhai e trannso rupiya GPay karya",
+      "text": "મોહનભાઈ એ ત્રણસો રૂપિયા જીપે કર્યા",
+      "source": "synthetic",
+      "expected": {
+        "intent": "payment",
+        "customer": {
+          "text": "મોહનભાઈ",
+          "match_id": "c_mohan",
+          "candidates": [
+            "c_mohan"
+          ],
+          "confidence": 0.95
+        },
+        "payment": {
+          "amount_paise": 30000,
+          "mode": "upi",
+          "confidence": 0.9
+        },
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t13",
+      "form": "gu-words",
+      "spoken": "Das bori chokha aavya",
+      "text": "દસ બોરી ચોખા આવ્યા",
+      "source": "synthetic",
+      "expected": {
+        "intent": "restock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "દસ બોરી ચોખા",
+            "product_id": "p_rice",
+            "qty": 10,
+            "unit": "bori",
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Gujr",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t14",
+      "form": "mixed-script",
+      "spoken": "Ramesh bhai nu ketlu baaki chhe",
+      "text": "રમેશભાઈ nu ketlu baaki છે?",
+      "source": "synthetic",
+      "expected": {
+        "intent": "query_balance",
+        "customer": {
+          "text": "રમેશભાઈ",
+          "match_id": "c_ramesh",
+          "candidates": [
+            "c_ramesh"
+          ],
+          "confidence": 0.95
+        },
+        "payment": null,
+        "items": [],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    },
+    {
+      "id": "t15",
+      "form": "latin-question",
+      "spoken": "Tel ketlu bachyu chhe",
+      "text": "tel ketlu bachyu che??",
+      "source": "synthetic",
+      "expected": {
+        "intent": "query_stock",
+        "customer": null,
+        "payment": null,
+        "items": [
+          {
+            "text": "tel",
+            "product_id": "p_oil",
+            "qty": null,
+            "unit": null,
+            "confidence": 0.9
+          }
+        ],
+        "stated_total_paise": null,
+        "missing": [],
+        "uncertain": [],
+        "language": "gu-Latn",
+        "parser": "rules"
+      }
+    }
+  ]
+}
