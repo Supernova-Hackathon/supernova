@@ -1,8 +1,11 @@
 # Hands-Free Khata
 
 **A voice-first daily ledger for kirana shops.** The shopkeeper says one sentence, in Gujarati, Hindi,
-English or any mix. The app finds the customer, the cash and the goods, reads the entry back, and saves it
-only on a "haan". The customer's udhaar, the day's cash and the stock update together.
+English or any mix. The app transcribes it, finds the customer, the cash and the goods, reads the entry
+back, and saves it only on a "haan". The customer's udhaar, the day's cash and the stock update together.
+
+Stack: React + Vite + TypeScript + Tailwind · FastAPI (Python 3.11, Pydantic v2) · DynamoDB Local ·
+OpenAI transcription and structured outputs (optional) · browser speech in / out · nginx on port 8080.
 
 > 🚧 **Status: in development** (hackathon Round 2, submission 30 Nov 2026). The build plan is in
 > [PLAN.md](PLAN.md) — read that first. Teammates: [docs/team-setup.md](docs/team-setup.md) and
@@ -20,15 +23,19 @@ docker compose up --build
 
 Then open **http://localhost:8080**
 
-| Works with zero keys | Needs a key |
+| Works with zero keys | Better with `OPENAI_API_KEY` |
 |---|---|
-| The whole ledger flow, by typing or by voice in Chrome | Wispr Flow speech-to-text |
-| Rule-based understanding of code-mixed sentences (labelled "Demo parser") | Bedrock (Claude) understanding |
-| Spoken replies through the browser's own voice | Amazon Polly voice |
-| Balances, stock, day summary, undo, shareable statement link | Sending the statement through the WhatsApp API |
-| DynamoDB Local storage, same table design as AWS | Deploying to AWS (optional live link) |
+| The whole ledger flow, by typing or by voice in Chrome (browser speech) | OpenAI speech-to-text for Gujarati, Hindi and code-mixed speech |
+| Rule-based understanding of code-mixed sentences (labelled "Demo parser (no AI key)") | OpenAI structured extraction (same schema, checked again in code) |
+| Spoken replies through the browser's own voice | — (speech out is always the browser) |
+| Balances, stock, day summary, undo | — (money math is always our code) |
+| Statement link, printable statement, WhatsApp link you send yourself | — |
+| DynamoDB Local storage on a Docker volume — survives restarts | — |
 
 Anything that needs a key says **"key not set"** in the Setup status panel and the app carries on.
+
+To use OpenAI, copy `.env.example` to `.env`, set `OPENAI_API_KEY`, and run `docker compose up --build`
+again. The key is used only by the backend.
 
 ---
 
@@ -42,5 +49,5 @@ Anything that needs a key says **"key not set"** in the Setup status panel and t
 
 ## What it deliberately does not do
 
-No payments, no UPI collection, no bank sync, no GST invoices, no credit advice. It records what happened,
-only after the shopkeeper confirms it, and it never deletes an entry.
+No payments, no UPI collection, no bank sync, no GST invoices, no credit advice, no AI-computed totals.
+It records what happened, only after the shopkeeper confirms it, and it never deletes an entry.
