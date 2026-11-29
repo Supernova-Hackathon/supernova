@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, editDraft, getStatus, transcribe, turn } from '../api/client'
+import { commit, editDraft, getStatus, transcribe, turn, undo } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
@@ -12,7 +12,7 @@ import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
 import { listenOnce, SttError, type Listening } from '../voice/browserStt'
 import { isMuted, setMuted, speak, stopSpeaking } from '../voice/browserTts'
-import { savedText } from '../voice/phrases'
+import { savedText, undoneText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
@@ -56,6 +56,9 @@ const LANGS: { id: Lang; label: string }[] = [
 
 type Notice = { kind: 'ok' | 'info' | 'error'; text: string }
 
+/** Undo is open for 5 minutes after a save (C4.5). The server checks the same limit (A4.2). */
+const UNDO_MS = 5 * 60 * 1000
+
 const NOTICE_STYLE: Record<Notice['kind'], string> = {
   ok: 'border-green-600 bg-green-50 text-green-900',
   info: 'border-stone-300 bg-white text-stone-800',
@@ -81,6 +84,19 @@ export default function Bolo() {
   const session = useRef<RecordingSession | null>(null)
   const listening = useRef<Listening | null>(null)
   const [muted, setMutedState] = useState(isMuted())
+  const [undoOpen, setUndoOpen] = useState(false)
+  const [undoing, setUndoing] = useState(false)
+  const undoTimer = useRef<number | undefined>(undefined)
+  // The language of the last reply, for the text the browser speaks itself.
+  const replyLang = useRef<Language | null>(null)
+
+  /** Show the Undo button for 5 minutes from now. */
+  const openUndo = () => {
+    window.clearTimeout(undoTimer.current)
+    setUndoOpen(true)
+    undoTimer.current = window.setTimeout(() => setUndoOpen(false), UNDO_MS)
+  }
+  useEffect(() => () => window.clearTimeout(undoTimer.current), [])
 
   // Release the mic and stop the voice if the page closes.
   useEffect(
@@ -248,6 +264,7 @@ export default function Bolo() {
   /** Show the answer of POST /api/turn and speak its `say` (C4.2). Person B decides the action. */
   const showTurn = (res: TurnResponse) => {
     void speak(res.say, res.language)
+    replyLang.current = res.language
     if (res.error) {
       setNotice({ kind: 'error', text: res.say || res.error.message })
       return
@@ -262,6 +279,8 @@ export default function Bolo() {
       case 'undone':
         setDraft(null)
         setNotice({ kind: res.action === 'saved' ? 'ok' : 'info', text: res.say })
+        if (res.action === 'saved') openUndo()
+        else setUndoOpen(false)
         if (res.action !== 'cancelled') reloadProducts()
         return
       default:
@@ -300,12 +319,35 @@ export default function Bolo() {
       setDraft(null)
       setNotice({ kind: 'ok', text: [spoken, ...stockLines(result)].join(' ') })
       void speak(spoken, language)
+      replyLang.current = language
+      openUndo()
       reloadProducts()
     } catch (err) {
       setNotice({ kind: 'error', text: messageFor(err) })
     } finally {
       savingRef.current = false
       setSaving(false)
+    }
+  }
+
+  /** Undo (C4.5): a reversing entry for the last save, then the restored balance from the server. */
+  const onUndo = async () => {
+    if (undoing) return
+    stopSpeaking()
+    setUndoing(true)
+    try {
+      const result = await undo({ confirm_text: 'tap:undo', source: 'typed' })
+      const language = replyLang.current ?? CHIP_FORM[lang]
+      const spoken = undoneText(result.customer, language)
+      setUndoOpen(false)
+      setNotice({ kind: 'info', text: [spoken, ...stockLines(result)].join(' ') })
+      void speak(spoken, language)
+      reloadProducts()
+    } catch (err) {
+      setUndoOpen(false)
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setUndoing(false)
     }
   }
 
@@ -363,12 +405,23 @@ export default function Bolo() {
       </div>
 
       {notice && (
-        <p
+        <div
           role={notice.kind === 'error' ? 'alert' : 'status'}
-          className={`rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
+          className={`flex flex-col gap-2 rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
         >
-          {notice.text}
-        </p>
+          <p>{notice.text}</p>
+          {notice.kind === 'ok' && undoOpen && (
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={undoing}
+              aria-busy={undoing}
+              className="btn min-h-12 self-start border-2 border-green-700 bg-white text-green-800 disabled:opacity-50"
+            >
+              {undoing ? 'Undo…' : 'Undo'}
+            </button>
+          )}
+        </div>
       )}
 
       {/* The original text, as typed or as heard, above the card. */}
