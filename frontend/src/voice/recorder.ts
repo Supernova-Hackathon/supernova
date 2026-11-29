@@ -1,3 +1,5 @@
+import { watchSilence } from './silence'
+
 // Record one sentence from the mic with MediaRecorder (C3.1). The audio goes only to our backend
 // (POST /api/transcribe). The browser never calls OpenAI and never holds a key.
 
@@ -42,6 +44,11 @@ export function canRecord(): boolean {
   return typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 }
 
+/** True if this browser has the Web Speech recognition API (browser speech, C4.1). */
+export function hasSpeechApi(): boolean {
+  return 'SpeechRecognition' in window || 'webkitSpeechRecognition' in window
+}
+
 function toMicError(e: unknown): MicError {
   const name = e instanceof DOMException ? e.name : ''
   if (name === 'NotAllowedError' || name === 'SecurityError') return new MicError('denied', 'Mic permission denied')
@@ -55,8 +62,8 @@ export function releaseStream(stream: MediaStream | null | undefined) {
 }
 
 /**
- * Open the mic and start recording. `onAutoStop` runs when the recording must end on its own
- * (the 30-second limit). The caller then calls `stop()` as usual.
+ * Open the mic and start recording. `onAutoStop` runs when the recording must end on its own:
+ * 1.5 s of silence after speech (C3.2) or the 30-second limit. The caller then calls `stop()` as usual.
  */
 export async function startRecording(onAutoStop: () => void, maxMs = MAX_RECORDING_MS): Promise<RecordingSession> {
   if (!canRecord()) throw new MicError('unsupported', 'MediaRecorder is not available')
@@ -86,13 +93,20 @@ export async function startRecording(onAutoStop: () => void, maxMs = MAX_RECORDI
   const stopped = new Promise<void>((resolve) => rec.addEventListener('stop', () => resolve(), { once: true }))
 
   const startedAt = performance.now()
-  rec.start(250) // a chunk every 250 ms, so a stop never loses the last words
+  try {
+    rec.start(250) // a chunk every 250 ms, so a stop never loses the last words
+  } catch (e) {
+    releaseStream(stream)
+    throw toMicError(e)
+  }
   const limit = window.setTimeout(onAutoStop, maxMs)
+  const silence = watchSilence(stream, onAutoStop)
 
   let done = false
   const finish = () => {
     done = true
     window.clearTimeout(limit)
+    silence?.stop()
     if (rec.state !== 'inactive') rec.stop()
   }
 

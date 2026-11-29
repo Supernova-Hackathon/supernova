@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, transcribe, turn } from '../api/client'
+import { commit, getStatus, transcribe, turn } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
@@ -10,12 +10,20 @@ import { qtyFromBase, rupees } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
 import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
-import { startRecording, type RecordingSession } from '../voice/recorder'
+import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
 
 /** The chip language as BCP 47, for /api/transcribe. */
 const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
+
+/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
+const MIC_MESSAGE = {
+  denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
+  no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
+  unsupported: 'Voice aa browser ma nathi. Lakhi ne mokalo.',
+  failed: 'Mic chalu na thayo. Lakhi ne mokalo.',
+} as const
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'gu', label: 'ગુજરાતી' },
@@ -62,7 +70,8 @@ export default function Bolo() {
   }, [])
 
   /** No server speech: focus the text box. C4.1 adds browser speech here. */
-  const useTextBox = () => {
+  const useTextBox = (message?: string) => {
+    if (message) setNotice({ kind: 'error', text: message })
     inputRef.current?.focus()
   }
 
@@ -73,7 +82,14 @@ export default function Bolo() {
       void finishRecording()
       return
     }
-    if (status?.stt.active !== 'openai') {
+    // No way to take voice at all in this browser.
+    if (!canRecord() && !hasSpeechApi()) {
+      useTextBox(MIC_MESSAGE.unsupported)
+      return
+    }
+    // A tap before /api/status has loaded reads it now, so an early tap still records.
+    const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
+    if (stt !== 'openai' || !canRecord()) {
       useTextBox()
       return
     }
@@ -81,9 +97,8 @@ export default function Bolo() {
       session.current = await startRecording(() => void finishRecording())
       setNotice(null)
       setMic('listening')
-    } catch {
-      // C3.2 shows a message for each mic error.
-      useTextBox()
+    } catch (err) {
+      useTextBox(MIC_MESSAGE[err instanceof MicError ? err.kind : 'failed'])
     }
   }
 
