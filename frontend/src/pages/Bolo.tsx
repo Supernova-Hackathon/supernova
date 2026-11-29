@@ -6,7 +6,7 @@ import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
-import { qtyFromBase, rupees } from '../format'
+import { paiseFromInput, qtyFromBase, rupees } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
 import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
@@ -227,8 +227,24 @@ export default function Bolo() {
    * Tap-to-edit (C3.3): send one field and the value as typed to POST /api/drafts/{id}/edit.
    * The server reads the value and builds the card again; the shopkeeper confirms again.
    */
-  const onFieldEdit = async (field: string, value: string) => {
+  const onFieldEdit = async (field: string, typed: string) => {
     if (!draft || sending) return
+    // The route takes paise for an amount and a whole count for a quantity (B3.2).
+    let value: number | string = typed
+    if (field === 'payment.amount_paise') {
+      const paise = paiseFromInput(typed)
+      if (paise === null) {
+        setNotice({ kind: 'error', text: 'Aa rakam samjayi nahi. Fakt aankda lakho, jem ke 850.' })
+        return
+      }
+      value = paise
+    } else if (field.endsWith('.qty')) {
+      if (!/^\d+$/.test(typed)) {
+        setNotice({ kind: 'error', text: 'Fakt aakho aankdo lakho, jem ke 2.' })
+        return
+      }
+      value = Number(typed)
+    }
     setSending(true)
     try {
       showTurn(await editDraft(draft.draft_id, { field, value }))

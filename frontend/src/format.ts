@@ -22,6 +22,16 @@ export function rupeesInput(paise: number): string {
 }
 
 /**
+ * Read a typed rupee amount as integer paise, with no float: "850" → 85000, "₹1,250.5" → 125050.
+ * Returns null for anything that is not a plain amount. The edit route takes paise (B3.2).
+ */
+export function paiseFromInput(text: string): number | null {
+  const m = /^(\d{1,9})(?:\.(\d{1,2}))?$/.exec(text.replace(/[₹,\s]/g, ''))
+  if (!m) return null
+  return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'))
+}
+
+/**
  * A stock quantity in base units as text in the product's sale unit.
  * 270000 ml with {peti: 15000} → "18 peti". 277500 ml → "18 peti + 7500 ml".
  */

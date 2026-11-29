@@ -188,6 +188,13 @@ export type TurnResponse = {
   error?: ErrorDetail | null
 }
 
+/** POST /api/drafts/{id}/edit (B3.2). `value` is paise for an amount and a count for a quantity. */
+export type EditRequest = {
+  /** customer | payment.amount_paise | payment.mode | items[i].qty | items[i].unit | items[i].product_id | pack_size:<product>:<unit> */
+  field: string
+  value: number | string
+}
+
 export type CommitRequest = {
   draft_id: string
   confirm_text: string

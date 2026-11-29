@@ -6,6 +6,7 @@ import type {
   CommitRequest,
   CommitResult,
   Customer,
+  EditRequest,
   Entry,
   ErrorBody,
   Product,
@@ -102,8 +103,8 @@ export function transcribe(audio: Blob, languageHint?: string, durationMs?: numb
 
 export const turn = (body: TurnRequest, o?: Options) => post<TurnResponse>('/turn', body, o)
 
-/** Change one field of a draft (B3.2). The body is the field and its new text. */
-export const editDraft = (draftId: string, body: Record<string, unknown>, o?: Options) =>
+/** Change one field of a draft (B3.2): a tap on the confirm card. */
+export const editDraft = (draftId: string, body: EditRequest, o?: Options) =>
   post<TurnResponse>(`/drafts/${encodeURIComponent(draftId)}/edit`, body, o)
 
 // --- Ledger -----------------------------------------------------------------

@@ -161,7 +161,7 @@ function LineText({
       field={amountField}
       uncertain={flagged(draft, amountField)}
       strong
-      edit={editFor(amountField, rupeesInput(line.amount_paise), 'numeric')}
+      edit={line.kind === 'payment' ? editFor(amountField, rupeesInput(line.amount_paise), 'numeric') : undefined}
     >
       {rupees(line.amount_paise)}
     </FieldChip>

@@ -14,6 +14,7 @@ const MESSAGES: Record<string, string> = {
   nothing_to_undo: 'Undo karva mate koi entry nathi.',
   undo_too_old: 'Chhelli entry 5 minute thi juni chhe. Undo nahi thay.',
   already_reversed: 'Aa entry pehla thi j undo thai chhe.',
+  bad_request: 'Aa value samjayi nahi. Farithi lakho.',
   internal_error: 'Kaik khotu thayu. Farithi try karo.',
 }
 
