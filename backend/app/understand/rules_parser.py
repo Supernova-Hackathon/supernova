@@ -275,6 +275,13 @@ def _line(n: Normalized, c: Clause, has_customer: bool, sale_units: dict[str, st
     sale = bool(c.words & SALE_WORDS)
     arrival = bool(c.words & ARRIVAL_WORDS) or "payment_in" in c.directions
 
+    # Goods found only by a fuzzy spelling match, with no number, unit, money or deal word around
+    # them, are not an entry: "Hello hello mic testing" must not become a restock (B5.3).
+    only_fuzzy = items and all(pos in c.fuzzy for pos, _ in c.products)
+    if only_fuzzy and not (c.numbers or c.units or c.directions or c.modes or credit or sale or arrival):
+        items = []
+        uncertain = [u for u in uncertain if not u.startswith("items[")]
+
     if items:
         if credit:
             kind = "credit_sale"
