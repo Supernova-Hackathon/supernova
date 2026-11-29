@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, editDraft, getStatus, transcribe, turn } from '../api/client'
+import { commit, editDraft, getStatus, transcribe, turn, undo } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
+import type { CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
-import { paiseFromInput, qtyFromBase, rupees } from '../format'
+import { paiseFromInput, qtyFromBase } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
 import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
+import { listenOnce, SttError, type Listening } from '../voice/browserStt'
+import { isMuted, setMuted, speak, stopSpeaking } from '../voice/browserTts'
+import { savedText, undoneText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
@@ -17,19 +20,33 @@ export type Lang = 'gu' | 'hi' | 'en'
 /** The chip language as BCP 47, for /api/transcribe. */
 const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
 
-/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
+/** The chip language as a reply form, for text the browser speaks itself (C4.2). */
+const CHIP_FORM: Record<Lang, Language> = { gu: 'gu-Latn', hi: 'hi', en: 'en' }
+
 /** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
 const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
 
 /** A short language code that can go into a `lang` attribute, or undefined. */
 const langAttr = (code: string | null | undefined) => (code && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) ? code : undefined)
 
+/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
 const MIC_MESSAGE = {
   denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
   no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
   unsupported: 'Voice aa browser ma nathi. Lakhi ne mokalo.',
   failed: 'Mic chalu na thayo. Lakhi ne mokalo.',
 } as const
+
+/** The message for each browser speech problem (C4.1). `aborted` (a cancel) shows nothing. */
+const BROWSER_STT_MESSAGE: Record<string, string | null> = {
+  denied: MIC_MESSAGE.denied,
+  no_mic: MIC_MESSAGE.no_mic,
+  unsupported: MIC_MESSAGE.unsupported,
+  no_speech: NOT_HEARD,
+  network: 'Browser speech mate internet joie. Lakhi ne mokalo.',
+  failed: NOT_HEARD,
+  aborted: null,
+}
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'gu', label: 'ગુજરાતી' },
@@ -38,6 +55,9 @@ const LANGS: { id: Lang; label: string }[] = [
 ]
 
 type Notice = { kind: 'ok' | 'info' | 'error'; text: string }
+
+/** Undo is open for 5 minutes after a save (C4.5). The server checks the same limit (A4.2). */
+const UNDO_MS = 5 * 60 * 1000
 
 const NOTICE_STYLE: Record<Notice['kind'], string> = {
   ok: 'border-green-600 bg-green-50 text-green-900',
@@ -62,9 +82,36 @@ export default function Bolo() {
   const { byId: products, reload: reloadProducts } = useProducts()
   const { status } = useStatus()
   const session = useRef<RecordingSession | null>(null)
+  const listening = useRef<Listening | null>(null)
+  const [muted, setMutedState] = useState(isMuted())
+  const [undoOpen, setUndoOpen] = useState(false)
+  const [undoing, setUndoing] = useState(false)
+  const undoTimer = useRef<number | undefined>(undefined)
+  // The language of the last reply, for the text the browser speaks itself.
+  const replyLang = useRef<Language | null>(null)
 
-  // Release the mic if the page closes while it records.
-  useEffect(() => () => session.current?.cancel(), [])
+  /** Show the Undo button for 5 minutes from now. */
+  const openUndo = () => {
+    window.clearTimeout(undoTimer.current)
+    setUndoOpen(true)
+    undoTimer.current = window.setTimeout(() => setUndoOpen(false), UNDO_MS)
+  }
+  useEffect(() => () => window.clearTimeout(undoTimer.current), [])
+
+  // Release the mic and stop the voice if the page closes.
+  useEffect(
+    () => () => {
+      session.current?.cancel()
+      listening.current?.cancel()
+      stopSpeaking()
+    },
+    [],
+  )
+
+  const toggleMute = () => {
+    setMuted(!muted)
+    setMutedState(!muted)
+  }
 
   // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
   // Add &draft_id=<id> to use a draft that is stored in DynamoDB, so Confirm and Save does a real commit.
@@ -86,9 +133,13 @@ export default function Bolo() {
 
   /** Mic tap (C3.1). First tap records; second tap stops and sends the audio to /api/transcribe. */
   const onMic = async () => {
+    // A mic tap stops the voice at once (C4.2).
+    stopSpeaking()
     if (mic === 'thinking') return
     if (mic === 'listening') {
-      void finishRecording()
+      // Second tap: stop. Browser speech keeps what it heard.
+      if (listening.current) listening.current.stop()
+      else void finishRecording()
       return
     }
     // No way to take voice at all in this browser.
@@ -99,7 +150,9 @@ export default function Bolo() {
     // A tap before /api/status has loaded reads it now, so an early tap still records.
     const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
     if (stt !== 'openai' || !canRecord()) {
-      useTextBox()
+      // No server speech (no key): browser speech, else the text box (C4.1).
+      if (hasSpeechApi()) void listenInBrowser()
+      else useTextBox()
       return
     }
     try {
@@ -111,23 +164,66 @@ export default function Bolo() {
     }
   }
 
+  /**
+   * Browser speech (C4.1): listen in the chip language, show the text while the shopkeeper speaks, then
+   * send the final text to /api/turn as voice from the browser. `prompt` is shown while it listens.
+   */
+  const listenInBrowser = async (prompt?: string) => {
+    if (listening.current) return
+    const speechLang = SPEECH_LANG[lang]
+    const l = listenOnce(speechLang, (interim) => setTranscript({ text: interim, source: 'browser', lang: speechLang }))
+    listening.current = l
+    setMic('listening')
+    setNotice(prompt ? { kind: 'info', text: prompt } : null)
+    try {
+      const heard = await l.result
+      listening.current = null
+      setMic('thinking')
+      setNotice(null)
+      setTranscript({ text: heard.text, source: 'browser', lang: speechLang })
+      await sendTurn({
+        text: heard.text,
+        language_hint: lang,
+        source: 'voice',
+        stt_provider: 'browser',
+        stt_confidence: heard.confidence,
+      })
+    } catch (err) {
+      const message = BROWSER_STT_MESSAGE[err instanceof SttError ? err.kind : 'failed']
+      if (message) useTextBox(message)
+      else setNotice(null)
+    } finally {
+      listening.current = null
+      setMic('idle')
+    }
+  }
+
   const finishRecording = async () => {
     const s = session.current
     if (!s) return
     session.current = null
     setMic('thinking')
     setNotice({ kind: 'info', text: 'Samjhi rahyo chhu...' })
+    let handedToBrowser = false
     try {
       const rec = await s.stop()
       const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
-      if (res.use_browser && (res.reason === 'key_not_set' || !res.reason)) {
-        // No server speech. C4.1 starts browser speech here.
-        setNotice(null)
-        useTextBox()
+      if (res.use_browser) {
+        // The server could not transcribe (no key, timeout, provider error). The recorded audio cannot go
+        // to browser speech, so ask once more and listen in the browser (C4.1); else the text box.
+        const noKey = res.reason === 'key_not_set' || !res.reason
+        if (hasSpeechApi()) {
+          handedToBrowser = true
+          void listenInBrowser(noKey ? 'Farithi bolo...' : 'Awaaj samjayo nahi. Farithi bolo...')
+        } else if (noKey) {
+          setNotice(null)
+          useTextBox()
+        } else {
+          setNotice({ kind: 'error', text: NOT_HEARD })
+        }
         return
       }
-      if (res.use_browser || !res.text?.trim()) {
-        // timeout, provider_error or an empty transcript
+      if (!res.text?.trim()) {
         setNotice({ kind: 'error', text: NOT_HEARD })
         return
       }
@@ -144,7 +240,8 @@ export default function Bolo() {
       // A network error or a refused upload (audio_too_large). The mic is ready for the next tap.
       setNotice({ kind: 'error', text: NOT_HEARD })
     } finally {
-      setMic('idle')
+      // Browser speech owns the mic state once it has started.
+      if (!handedToBrowser) setMic('idle')
     }
   }
 
@@ -164,8 +261,10 @@ export default function Bolo() {
     }
   }
 
-  /** Show the answer of POST /api/turn. Person B decides the action; the page only follows it. */
+  /** Show the answer of POST /api/turn and speak its `say` (C4.2). Person B decides the action. */
   const showTurn = (res: TurnResponse) => {
+    void speak(res.say, res.language)
+    replyLang.current = res.language
     if (res.error) {
       setNotice({ kind: 'error', text: res.say || res.error.message })
       return
@@ -180,6 +279,8 @@ export default function Bolo() {
       case 'undone':
         setDraft(null)
         setNotice({ kind: res.action === 'saved' ? 'ok' : 'info', text: res.say })
+        if (res.action === 'saved') openUndo()
+        else setUndoOpen(false)
         if (res.action !== 'cancelled') reloadProducts()
         return
       default:
@@ -212,14 +313,41 @@ export default function Bolo() {
     setSaving(true)
     try {
       const result = await commit({ draft_id: draft.draft_id, confirm_text: 'tap:save', source: 'typed' })
+      // Speak the stored result from the response, never the draft (C4.2, PLAN.md section 7).
+      const language = draft.language ?? CHIP_FORM[lang]
+      const spoken = savedText(result.customer, language)
       setDraft(null)
-      setNotice({ kind: 'ok', text: savedText(result) })
+      setNotice({ kind: 'ok', text: [spoken, ...stockLines(result)].join(' ') })
+      void speak(spoken, language)
+      replyLang.current = language
+      openUndo()
       reloadProducts()
     } catch (err) {
       setNotice({ kind: 'error', text: messageFor(err) })
     } finally {
       savingRef.current = false
       setSaving(false)
+    }
+  }
+
+  /** Undo (C4.5): a reversing entry for the last save, then the restored balance from the server. */
+  const onUndo = async () => {
+    if (undoing) return
+    stopSpeaking()
+    setUndoing(true)
+    try {
+      const result = await undo({ confirm_text: 'tap:undo', source: 'typed' })
+      const language = replyLang.current ?? CHIP_FORM[lang]
+      const spoken = undoneText(result.customer, language)
+      setUndoOpen(false)
+      setNotice({ kind: 'info', text: [spoken, ...stockLines(result)].join(' ') })
+      void speak(spoken, language)
+      reloadProducts()
+    } catch (err) {
+      setUndoOpen(false)
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setUndoing(false)
     }
   }
 
@@ -264,15 +392,36 @@ export default function Bolo() {
 
   return (
     <Page title="Bolo">
-      <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-pressed={!muted}
+          className="min-h-11 shrink-0 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-700"
+        >
+          {muted ? 'Awaaj bandh' : 'Awaaj chalu'}
+        </button>
+      </div>
 
       {notice && (
-        <p
+        <div
           role={notice.kind === 'error' ? 'alert' : 'status'}
-          className={`rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
+          className={`flex flex-col gap-2 rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
         >
-          {notice.text}
-        </p>
+          <p>{notice.text}</p>
+          {notice.kind === 'ok' && undoOpen && (
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={undoing}
+              aria-busy={undoing}
+              className="btn min-h-12 self-start border-2 border-green-700 bg-white text-green-800 disabled:opacity-50"
+            >
+              {undoing ? 'Undo…' : 'Undo'}
+            </button>
+          )}
+        </div>
       )}
 
       {/* The original text, as typed or as heard, above the card. */}
@@ -281,7 +430,7 @@ export default function Bolo() {
         source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
         lang={transcript.lang}
         onResend={onResend}
-        busy={sending || saving}
+        busy={sending || saving || mic !== 'idle'}
       />
       {draft && (
         <ConfirmCard
@@ -345,18 +494,8 @@ export default function Bolo() {
   )
 }
 
-/** The success message, from the values that the server read back after the write. */
-function savedText(result: CommitResult): string {
-  const parts = ['Saved.']
-  const c = result.customer
-  if (c) {
-    parts.push(
-      c.balance_paise < 0
-        ? `${c.name}: ${rupees(Math.abs(c.balance_paise))} advance jama.`
-        : `${c.name}: Baaki ${rupees(c.balance_paise)}.`,
-    )
-  }
+/** The stock read back after the write: "tel: 18 peti." One line for each product of the entry. */
+function stockLines(result: CommitResult): string[] {
   const byId = Object.fromEntries(result.products.map((p) => [p.id, p]))
-  for (const p of result.products) parts.push(`${productWord(p.id, byId)}: ${qtyFromBase(p.stock_base, p)}.`)
-  return parts.join(' ')
+  return result.products.map((p) => `${productWord(p.id, byId)}: ${qtyFromBase(p.stock_base, p)}.`)
 }

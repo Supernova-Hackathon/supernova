@@ -11,6 +11,23 @@
   }
 }
 
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  html {
+    font-size: 12pt;
+  }
+  body {
+    background: #fff;
+  }
+  /* No room for the fixed tab bar on paper. */
+  main {
+    padding-bottom: 0 !important;
+  }
+}
+
 @layer components {
   .btn {
     @apply rounded-xl px-5 py-3 font-semibold;

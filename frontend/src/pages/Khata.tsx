@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react'
 import { getCustomerEntries, getCustomers, isAbort } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { Customer, Entry, Product } from '../api/types'
+import EntryRow, { reversedIds } from '../components/EntryRow'
 import Page from '../components/Page'
-import { rupees, when } from '../format'
-import { productWord, useProducts } from '../hooks/useProducts'
-import { MODE_LABEL } from '../labels'
+import SharePanel from '../components/SharePanel'
+import { rupees } from '../format'
+import { useProducts } from '../hooks/useProducts'
 
 /** "Baaki ₹4,500" (the customer owes), "Jama ₹200" (advance) or "Hisaab barabar" (zero). */
 function BalanceText({ paise }: { paise: number }) {
@@ -83,6 +84,8 @@ function History({
     return () => ctrl.abort()
   }, [customer.id])
 
+  const undone = reversedIds(entries ?? [])
+
   return (
     <Page title={customer.name}>
       <button type="button" onClick={onBack} className="btn -ml-2 self-start px-2 text-teal-800">
@@ -91,6 +94,7 @@ function History({
       <p className="text-2xl">
         <BalanceText paise={customer.balance_paise} />
       </p>
+      <SharePanel customerId={customer.id} />
 
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !entries && <p className="text-stone-500">Loading…</p>}
@@ -99,47 +103,11 @@ function History({
         <ol className="flex flex-col gap-2">
           {entries.map((e) => (
             <li key={e.id} className="rounded-xl border border-stone-200 bg-white p-3">
-              <EntryRow entry={e} products={products} />
+              <EntryRow entry={e} products={products} reversed={undone.has(e.id)} />
             </li>
           ))}
         </ol>
       )}
     </Page>
-  )
-}
-
-const TYPE_LABEL: Record<Entry['type'], string> = {
-  payment: 'Jama',
-  credit_sale: 'Udhaar',
-  cash_sale: 'Cash vechan',
-  mixed: 'Jama + Udhaar',
-  restock: 'Maal aavyo',
-  reversal: 'Undo',
-}
-
-/** One entry: the date, the type, each item, the money in and the credit, and the original sentence. */
-function EntryRow({ entry, products }: { entry: Entry; products: Record<string, Product> }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold">{TYPE_LABEL[entry.type]}</span>
-        <time dateTime={entry.ts} className="text-sm text-stone-500">
-          {when(entry.ts)}
-        </time>
-      </div>
-      {entry.items.map((it, i) => (
-        <p key={i}>
-          {it.qty} {it.unit} {productWord(it.product_id, products)} — {rupees(it.amount_paise)}
-        </p>
-      ))}
-      {entry.cash_paise !== 0 && (
-        <p className="text-green-800">
-          Malya {rupees(entry.cash_paise)}
-          {entry.mode && ` (${MODE_LABEL[entry.mode] ?? entry.mode})`}
-        </p>
-      )}
-      {entry.credit_paise !== 0 && <p className="text-red-800">Udhaar {rupees(entry.credit_paise)}</p>}
-      {entry.raw_text && <p className="text-sm text-stone-500">“{entry.raw_text}”</p>}
-    </div>
   )
 }
