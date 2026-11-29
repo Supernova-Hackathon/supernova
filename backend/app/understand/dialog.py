@@ -121,11 +121,24 @@ def decide(draft: Draft, extraction: ExtractionResult | None = None, retries: di
 
 
 # ---------------------------------------------------------------------------
-# Retry counts per draft (in memory; a draft lives 15 minutes)
+# Per-draft memory: retry counts and the working extraction (in memory; a draft lives 15 minutes)
 # ---------------------------------------------------------------------------
 
 _lock = threading.Lock()
 _retries: dict[str, dict[str, int]] = {}
+# The working extraction of each open draft: what the answers and corrections change (B3.1, B3.2).
+# Lost on a restart; the route then parses the draft's raw text again.
+_extractions: dict[str, ExtractionResult] = {}
+
+
+def remember(draft_id: str, extraction: ExtractionResult) -> None:
+    with _lock:
+        _extractions[draft_id] = extraction
+
+
+def recall(draft_id: str) -> ExtractionResult | None:
+    with _lock:
+        return _extractions.get(draft_id)
 
 
 def retries(draft_id: str) -> dict[str, int]:
@@ -142,9 +155,11 @@ def note_ask(draft_id: str, field_name: str) -> None:
 def forget(draft_id: str) -> None:
     with _lock:
         _retries.pop(draft_id, None)
+        _extractions.pop(draft_id, None)
 
 
 def reset() -> None:
     """Tests only."""
     with _lock:
         _retries.clear()
+        _extractions.clear()
