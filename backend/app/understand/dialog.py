@@ -1,0 +1,150 @@
+"""The dialog order (task B2.3) — deterministic. The model never decides whether a draft is ready.
+
+PLAN.md section 6.3. After each utterance the checks run in this order, and the order never changes:
+
+    1. empty or noise            → repeat (no draft)
+    2. global intent             → confirm / reject / repeat / cancel / undo_last, then stop
+    3. extract                   → the parser (rules, or OpenAI when keyed)
+    4. missing fields            → ask the first one only
+    5. ambiguous customer        → choose
+    6. unknown customer          → new_customer
+    7. uncertain value           → ask
+    8. stock would go below zero → confirm, with the warning
+    9. all clear                 → confirm
+
+Checks 1 and 2 are `is_noise` and `lexicon.global_intent`. The route runs check 3. `decide` runs
+checks 4 to 9 on a built draft. Every function here is pure: no storage, no network.
+A field asked twice already opens on the card for typing instead of a third question.
+"""
+
+from __future__ import annotations
+
+import threading
+from dataclasses import dataclass, field
+
+from app.contracts.models import Draft, ExtractionResult, StockChange
+
+from .normalize import Normalized
+
+CHECKS = (
+    "noise",
+    "global_intent",
+    "extract",
+    "missing",
+    "ambiguous_customer",
+    "unknown_customer",
+    "uncertain",
+    "stock_below_zero",
+    "confirm",
+)
+
+MIN_STT_CONFIDENCE = 0.5
+MAX_ASKS = 2  # spoken questions per field; then the field opens for typing
+
+# Sounds that carry no meaning. A one-letter Latin token ("e", "a") is not meaningful either.
+FILLERS = frozenset({"hmm", "hm", "hmmm", "umm", "um", "uh", "uhh", "ah", "aa", "er", "erm", "mm", "oh"})
+
+
+@dataclass
+class Decision:
+    action: str  # repeat | ask | choose | new_customer | confirm | open_field_for_typing
+    ask_field: str | None = None
+    candidates: list[str] = field(default_factory=list)  # customer ids for `choose`
+    low_stock: StockChange | None = None  # check 8: the first product that would go below zero
+
+
+# ---------------------------------------------------------------------------
+# Check 1
+# ---------------------------------------------------------------------------
+
+
+def meaningful(n: Normalized) -> list[str]:
+    return [r for r, t in zip(n.roman, n.tokens) if r not in FILLERS and (len(r) >= 2 or r.isdigit() or not t.isascii())]
+
+
+def is_noise(n: Normalized, stt_confidence: float | None = None, has_draft: bool = False) -> bool:
+    """Blank, fewer than 2 meaningful tokens, or STT confidence below 0.5.
+
+    With a draft open, one token is enough: "haan", "450" or a name answers the card.
+    """
+    if not n.tokens:
+        return True
+    if stt_confidence is not None and stt_confidence < MIN_STT_CONFIDENCE:
+        return True
+    return len(meaningful(n)) < (1 if has_draft else 2)
+
+
+# ---------------------------------------------------------------------------
+# Checks 4 to 9
+# ---------------------------------------------------------------------------
+
+
+def _asked(field_name: str, action: str, retries: dict[str, int], **kw) -> Decision:
+    if retries.get(field_name, 0) >= MAX_ASKS:
+        return Decision("open_field_for_typing", ask_field=field_name)
+    return Decision(action, ask_field=field_name, **kw)
+
+
+def decide(draft: Draft, extraction: ExtractionResult | None = None, retries: dict[str, int] | None = None) -> Decision:
+    """Checks 4 to 9 on a built draft. `extraction` carries the customer candidates (checks 5 and 6)."""
+    retries = retries or {}
+    customer = extraction.customer if extraction else None
+
+    # 4. Missing fields: the first one only. One question per turn.
+    if draft.missing:
+        return _asked(draft.missing[0], "ask", retries)
+
+    # 5. Ambiguous customer: never pick one.
+    if draft.customer is None and customer is not None and customer.match_id is None and customer.candidates:
+        return _asked("customer", "choose", retries, candidates=list(customer.candidates))
+
+    # 6. Unknown customer: a new customer needs its own yes.
+    if draft.customer is None and customer is not None and customer.match_id is None:
+        return Decision("new_customer", ask_field="customer")
+
+    # 7. Uncertain value.
+    uncertain = [u for u in draft.uncertain if u != "customer" or draft.customer is None]
+    if uncertain:
+        return _asked(uncertain[0], "ask", retries)
+
+    # An entry needs a line. A sale with every item unreadable lands here.
+    if not draft.lines:
+        return _asked("items", "ask", retries)
+
+    # 8. Stock would go below zero: warn, but allow the save.
+    low = next((c for c in draft.stock_changes if c.after < 0), None)
+    if low is not None:
+        return Decision("confirm", low_stock=low)
+
+    # 9. All clear.
+    return Decision("confirm")
+
+
+# ---------------------------------------------------------------------------
+# Retry counts per draft (in memory; a draft lives 15 minutes)
+# ---------------------------------------------------------------------------
+
+_lock = threading.Lock()
+_retries: dict[str, dict[str, int]] = {}
+
+
+def retries(draft_id: str) -> dict[str, int]:
+    with _lock:
+        return dict(_retries.get(draft_id, {}))
+
+
+def note_ask(draft_id: str, field_name: str) -> None:
+    with _lock:
+        counts = _retries.setdefault(draft_id, {})
+        counts[field_name] = counts.get(field_name, 0) + 1
+
+
+def forget(draft_id: str) -> None:
+    with _lock:
+        _retries.pop(draft_id, None)
+
+
+def reset() -> None:
+    """Tests only."""
+    with _lock:
+        _retries.clear()
