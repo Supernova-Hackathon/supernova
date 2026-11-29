@@ -48,12 +48,6 @@ export default function ConfirmCard({ draft, products, onSave, onEdit, saving }:
 
   return (
     <article aria-label="Confirm the entry" className="flex flex-col gap-3">
-      {/* The original text, as typed or as heard. */}
-      <figure className="rounded-xl bg-stone-100 px-3 py-2">
-        <figcaption className="text-sm text-stone-500">{STT_LABEL[draft.stt_provider]}</figcaption>
-        <blockquote className="text-lg">“{draft.raw_text}”</blockquote>
-      </figure>
-
       <div className="flex flex-col gap-4 rounded-2xl border-2 border-teal-700 bg-white p-4 shadow-md">
         {customer && (
           <div className="text-2xl">
@@ -90,7 +84,8 @@ export default function ConfirmCard({ draft, products, onSave, onEdit, saving }:
         )}
 
         <p className="text-sm text-stone-500">
-          Parser: <span className="font-semibold text-stone-700">{PARSER_LABEL[draft.parser]}</span>
+          {STT_LABEL[draft.stt_provider]} · Parser:{' '}
+          <span className="font-semibold text-stone-700">{PARSER_LABEL[draft.parser]}</span>
         </p>
 
         <div className="flex flex-col gap-2">

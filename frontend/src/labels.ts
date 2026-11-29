@@ -11,8 +11,8 @@ export const PARSER_LABEL: Record<Parser, string> = {
 /** Where the text of a turn came from. */
 export const STT_LABEL: Record<SttProvider, string> = {
   typed: 'Typed',
-  openai: 'Heard (OpenAI)',
-  browser: 'Heard (Browser speech)',
+  openai: 'OpenAI transcription',
+  browser: 'Browser speech',
 }
 
 export const MODE_LABEL: Record<string, string> = {

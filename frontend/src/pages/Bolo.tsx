@@ -18,6 +18,12 @@ export type Lang = 'gu' | 'hi' | 'en'
 const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
 
 /** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
+/** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
+const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
+
+/** A short language code that can go into a `lang` attribute, or undefined. */
+const langAttr = (code: string | null | undefined) => (code && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) ? code : undefined)
+
 const MIC_MESSAGE = {
   denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
   no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
@@ -43,7 +49,10 @@ export default function Bolo() {
   const [lang, setLang] = useState<Lang>('gu')
   const [mic, setMic] = useState<MicState>('idle')
   const [text, setText] = useState('')
-  const [transcript, setTranscript] = useState<{ text: string; source: SttProvider | null }>({ text: '', source: null })
+  const [transcript, setTranscript] = useState<{ text: string; source: SttProvider | null; lang?: string }>({
+    text: '',
+    source: null,
+  })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -111,12 +120,18 @@ export default function Bolo() {
     try {
       const rec = await s.stop()
       const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
-      if (res.use_browser || !res.text) {
+      if (res.use_browser && (res.reason === 'key_not_set' || !res.reason)) {
+        // No server speech. C4.1 starts browser speech here.
         setNotice(null)
         useTextBox()
         return
       }
-      setTranscript({ text: res.text, source: 'openai' })
+      if (res.use_browser || !res.text?.trim()) {
+        // timeout, provider_error or an empty transcript
+        setNotice({ kind: 'error', text: NOT_HEARD })
+        return
+      }
+      setTranscript({ text: res.text, source: 'openai', lang: langAttr(res.language) ?? SPEECH_LANG[lang] })
       await sendTurn({
         text: res.text,
         language_hint: lang,
@@ -125,18 +140,23 @@ export default function Bolo() {
         stt_confidence: res.confidence ?? null,
         low_confidence_tokens: res.low_confidence_tokens,
       })
-    } catch (err) {
-      setNotice({ kind: 'error', text: messageFor(err) })
+    } catch {
+      // A network error or a refused upload (audio_too_large). The mic is ready for the next tap.
+      setNotice({ kind: 'error', text: NOT_HEARD })
     } finally {
       setMic('idle')
     }
   }
 
-  /** One turn. The open draft goes with it, so "haan" or "na, 850 hata" act on it (B2.6, B3.2). */
-  const sendTurn = async (req: Omit<TurnRequest, 'draft_id'>) => {
+  /**
+   * One turn. The open draft goes with it, so "haan" or "na, 850 hata" act on it (B2.6, B3.2).
+   * A turn only makes or changes a draft. Only Confirm and Save (or a spoken "haan") saves:
+   * a transcript is never sent to /api/commit (C3.4).
+   */
+  const sendTurn = async (req: Omit<TurnRequest, 'draft_id'>, withDraft = true) => {
     setSending(true)
     try {
-      showTurn(await turn({ ...req, draft_id: draft?.draft_id ?? null }))
+      showTurn(await turn({ ...req, draft_id: withDraft ? (draft?.draft_id ?? null) : null }))
     } catch (err) {
       setNotice({ kind: 'error', text: messageFor(err) })
     } finally {
@@ -179,6 +199,12 @@ export default function Bolo() {
     await sendTurn({ text: typed, language_hint: lang, source: 'typed', stt_provider: 'typed' })
   }
 
+  /** A changed transcript is a new sentence: it gives a new card (C3.4). */
+  const onResend = async (changed: string) => {
+    setTranscript({ text: changed, source: 'typed' })
+    await sendTurn({ text: changed, language_hint: lang, source: 'typed', stt_provider: 'typed' }, false)
+  }
+
   /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
   const onSave = async () => {
     if (!draft || savingRef.current) return
@@ -217,11 +243,15 @@ export default function Bolo() {
         </p>
       )}
 
-      {draft ? (
-        <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />
-      ) : (
-        <Transcript text={transcript.text} source={transcript.source ? STT_LABEL[transcript.source] : undefined} />
-      )}
+      {/* The original text, as typed or as heard, above the card. */}
+      <Transcript
+        text={transcript.text || draft?.raw_text || ''}
+        source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
+        lang={transcript.lang}
+        onResend={onResend}
+        busy={sending || saving}
+      />
+      {draft && <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />}
 
       <div className="flex justify-center py-4">
         <MicButton state={mic} onPress={onMic} />
