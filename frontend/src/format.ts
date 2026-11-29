@@ -14,6 +14,13 @@ export function rupees(paise: number): string {
   return `${sign}₹${GROUPED.format(whole)}${rest ? `.${String(rest).padStart(2, '0')}` : ''}`
 }
 
+/** The start value of an amount input: 45000 → "450", 45050 → "450.50". No ₹ and no commas. */
+export function rupeesInput(paise: number): string {
+  const whole = Math.trunc(paise / 100)
+  const rest = Math.abs(paise % 100)
+  return rest ? `${whole}.${String(rest).padStart(2, '0')}` : String(whole)
+}
+
 /**
  * A stock quantity in base units as text in the product's sale unit.
  * 270000 ml with {peti: 15000} → "18 peti". 277500 ml → "18 peti + 7500 ml".

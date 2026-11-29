@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, getStatus, transcribe, turn } from '../api/client'
+import { commit, editDraft, getStatus, transcribe, turn } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
@@ -223,7 +223,23 @@ export default function Bolo() {
     }
   }
 
-  /** Edit: put the original text in the text box to change and send again. Tap-to-edit is C3.3. */
+  /**
+   * Tap-to-edit (C3.3): send one field and the value as typed to POST /api/drafts/{id}/edit.
+   * The server reads the value and builds the card again; the shopkeeper confirms again.
+   */
+  const onFieldEdit = async (field: string, value: string) => {
+    if (!draft || sending) return
+    setSending(true)
+    try {
+      showTurn(await editDraft(draft.draft_id, { field, value }))
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** Edit: put the original text in the text box to change and send again. Tap a chip for one field. */
   const onEdit = () => {
     if (!draft) return
     setText(draft.raw_text)
@@ -251,7 +267,17 @@ export default function Bolo() {
         onResend={onResend}
         busy={sending || saving}
       />
-      {draft && <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />}
+      {draft && (
+        <ConfirmCard
+          draft={draft}
+          products={products}
+          onSave={onSave}
+          onEdit={onEdit}
+          saving={saving}
+          onFieldEdit={onFieldEdit}
+          editing={sending}
+        />
+      )}
 
       <div className="flex justify-center py-4">
         <MicButton state={mic} onPress={onMic} />
