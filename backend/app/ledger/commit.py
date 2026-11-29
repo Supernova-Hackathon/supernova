@@ -21,11 +21,14 @@ from botocore.exceptions import ClientError
 
 from app.config import SHOP_ID, get_settings
 from app.contracts.errors import (
+    AlreadyReversedError,
     ConflictError,
     DuplicateError,
     MissingFieldsError,
     NotConfirmedError,
     NotFoundError,
+    NothingToUndoError,
+    UndoTooOldError,
 )
 from app.contracts.models import Customer, Draft, DraftLine, Entry, Product
 from app.ledger import repo
@@ -33,6 +36,7 @@ from app.ledger import repo
 log = logging.getLogger("khata.commit")
 
 DEDUP_TTL_S = 60
+UNDO_WINDOW_S = 5 * 60
 COMMITTABLE = {"payment", "credit_sale", "cash_sale", "mixed", "restock"}
 SOURCES = {"voice", "typed"}
 
@@ -366,3 +370,179 @@ def _dedup_failed(codes: list[str | None], dedup_index: int, digest: str, epoch:
     # No reasons in the response: look at the dedup item itself.
     item = repo.table().get_item(Key={"PK": repo.pk(), "SK": repo.dedup_sk(digest)}, ConsistentRead=True).get("Item")
     return bool(item) and repo._int(item["ttl"]) >= epoch
+
+
+# ---------------------------------------------------------------------------
+# Undo (A4.2) — never delete an entry, write a reversing entry (PLAN.md section 9, rule 4)
+# ---------------------------------------------------------------------------
+
+
+def undo_last(confirm_text: str = "undo", source: str = "typed", *, now: datetime | None = None) -> Entry:
+    """Reverse the last entry of the shop with a new entry. Return the reversing entry.
+
+    Refuses with NothingToUndoError, UndoTooOldError (older than 5 minutes) or AlreadyReversedError
+    (reversed already, or itself a reversal). Raises ConflictError if the customer or the stock
+    changed during the undo. One transaction: the reversing entry, the `reversedBy` mark on the
+    original entry, the balance, the stock and the day totals. `now` is for tests only.
+    """
+    tz = ZoneInfo(get_settings().shop_timezone)
+    now = (now or datetime.now(tz)).astimezone(tz).replace(microsecond=0)
+    if source not in SOURCES:
+        raise ValueError(f"source must be one of {sorted(SOURCES)}")
+
+    original = repo.get_last_entry_item()
+    if original is None:
+        raise NothingToUndoError("There is no entry to undo")
+    if original.get("type") == "reversal" or original.get("reversedBy"):
+        raise AlreadyReversedError("The last entry is already reversed")
+    age = (now - datetime.fromisoformat(original["ts"])).total_seconds()
+    if age > UNDO_WINDOW_S:
+        raise UndoTooOldError("The last entry is older than 5 minutes")
+
+    reversal_item = _reversal_item(original, confirm_text, source, now)
+    entry = repo.item_to_entry(reversal_item)  # validates against the contract before the write
+    _write_reversal(original, reversal_item, now)
+    return entry
+
+
+def _reversal_item(original: dict, confirm_text: str, source: str, now: datetime) -> dict:
+    by_mode = repo.item_by_mode(original)
+    items = [
+        {
+            "kind": i["kind"],
+            "productId": i["productId"],
+            "qty": repo._int(i["qty"]),  # a quantity is never negative; the base units carry the sign
+            "unit": i["unit"],
+            "baseQty": -repo._int(i["baseQty"]),
+            "ratePaise": repo._int(i["ratePaise"]),
+            "amountPaise": -repo._int(i["amountPaise"]),
+        }
+        for i in original.get("items", [])
+    ]
+    return repo.entry_to_item(
+        {
+            "id": f"e_{uuid.uuid4().hex[:12]}",
+            "ts": now.isoformat(),
+            "type": "reversal",
+            "customerId": original.get("customerId"),
+            "items": items,
+            "cashPaise": -repo._int(original.get("cashPaise", 0)),
+            "creditPaise": -repo._int(original.get("creditPaise", 0)),
+            "mode": original.get("mode"),
+            "rawText": original["rawText"],
+            "language": original["language"],
+            "confirmText": (confirm_text or "").strip() or "undo",
+            "source": source,
+            "sttProvider": "typed" if source == "typed" else original.get("sttProvider", "typed"),
+            "parser": original.get("parser", "rules"),
+            "corrected": bool(original.get("corrected", False)),
+            "hash": f"undo-{original['id']}",
+            "reversesId": original["id"],
+            "byMode": {"cash": -by_mode["cash"], "upi": -by_mode["upi"]},
+        }
+    )
+
+
+def _write_reversal(original: dict, reversal: dict, now: datetime) -> None:
+    table = get_settings().table_name
+
+    def key(sk: str) -> dict:
+        return {"PK": repo.pk(), "SK": sk}
+
+    ops: list[dict] = [
+        {"Put": {"TableName": table, "Item": reversal, "ConditionExpression": "attribute_not_exists(PK)"}},
+        {
+            "Update": {
+                "TableName": table,
+                "Key": key(original["SK"]),
+                "UpdateExpression": "SET reversedBy = :id",
+                "ConditionExpression": "attribute_exists(PK) AND attribute_not_exists(reversedBy)",
+                "ExpressionAttributeValues": {":id": reversal["id"]},
+            }
+        },
+    ]
+    mark_index = 1
+
+    customer_id = original.get("customerId")
+    collected = 0
+    if customer_id:
+        customer = repo.get_customer(customer_id)
+        if customer is None:
+            raise NotFoundError(f"Customer {customer_id} not found")
+        cash_sales = sum(repo._int(i["amountPaise"]) for i in original.get("items", []) if i["kind"] == "cash_sale")
+        collected = repo._int(original.get("cashPaise", 0)) - cash_sales
+        balance_change = repo._int(original.get("creditPaise", 0)) - collected
+        ops.append(
+            {
+                "Update": {
+                    "TableName": table,
+                    "Key": key(repo.cust_sk(customer_id)),
+                    "UpdateExpression": "ADD balancePaise :d, version :one",
+                    "ConditionExpression": "version = :v",
+                    "ExpressionAttributeValues": {":d": -balance_change, ":one": 1, ":v": customer.version},
+                }
+            }
+        )
+
+    # The original changed the stock by +baseQty (restock) or -baseQty (sale). Undo the opposite.
+    stock_delta: dict[str, int] = {}
+    for i in original.get("items", []):
+        change = repo._int(i["baseQty"]) if i["kind"] == "restock" else -repo._int(i["baseQty"])
+        stock_delta[i["productId"]] = stock_delta.get(i["productId"], 0) - change
+    for product_id, delta in sorted(stock_delta.items()):
+        product = repo.get_product(product_id)
+        if product is None:
+            raise NotFoundError(f"Product {product_id} not found")
+        ops.append(
+            {
+                "Update": {
+                    "TableName": table,
+                    "Key": key(repo.prod_sk(product_id)),
+                    "UpdateExpression": "ADD stockBase :d, version :one",
+                    "ConditionExpression": "version = :v",
+                    "ExpressionAttributeValues": {":d": delta, ":one": 1, ":v": product.version},
+                }
+            }
+        )
+
+    # The reversal counts on its own day, like every entry. It cancels one entry of that count.
+    by_mode = repo.item_by_mode(reversal)
+    ops.append(
+        {
+            "Update": {
+                "TableName": table,
+                "Key": key(repo.day_sk(now.date().isoformat())),
+                "UpdateExpression": (
+                    "SET #date = :date ADD cashPaise :cash, upiPaise :upi, creditGivenPaise :given, "
+                    "creditCollectedPaise :collected, txnCount :minus, corrections :corr"
+                ),
+                "ExpressionAttributeNames": {"#date": "date"},
+                "ExpressionAttributeValues": {
+                    ":date": now.date().isoformat(),
+                    ":cash": by_mode["cash"],
+                    ":upi": by_mode["upi"],
+                    ":given": -repo._int(original.get("creditPaise", 0)),
+                    ":collected": -collected,
+                    ":minus": -1,
+                    ":corr": -1 if original.get("corrected") else 0,
+                },
+            }
+        }
+    )
+
+    client = repo.resource().meta.client
+    try:
+        client.transact_write_items(TransactItems=ops)
+    except ClientError as exc:
+        if exc.response.get("Error", {}).get("Code") != "TransactionCanceledException":
+            raise
+        codes = [r.get("Code") for r in exc.response.get("CancellationReasons") or []]
+        if codes and not set(codes) & CONFLICT_CODES:
+            raise
+        if len(codes) > mark_index and codes[mark_index] == "ConditionalCheckFailed":
+            raise AlreadyReversedError("The last entry is already reversed") from exc
+        if not codes:
+            fresh = repo.table().get_item(Key=key(original["SK"]), ConsistentRead=True).get("Item") or {}
+            if fresh.get("reversedBy"):
+                raise AlreadyReversedError("The last entry is already reversed") from exc
+        raise ConflictError("The customer or the stock changed. Farithi try karo.") from exc

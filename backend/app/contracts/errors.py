@@ -38,3 +38,22 @@ class ConflictError(KhataError):
 class StorageUnavailableError(KhataError):
     code = "storage_unavailable"
     http_status = 503
+
+
+class UndoNotAllowedError(KhataError):
+    """Undo refused (A4.2). Each subclass has its own code, so Person B can speak the reason."""
+
+    code = "undo_not_allowed"
+    http_status = 409
+
+
+class NothingToUndoError(UndoNotAllowedError):
+    code = "nothing_to_undo"
+
+
+class UndoTooOldError(UndoNotAllowedError):
+    code = "undo_too_old"
+
+
+class AlreadyReversedError(UndoNotAllowedError):
+    code = "already_reversed"
