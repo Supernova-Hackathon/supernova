@@ -8,6 +8,10 @@ import FieldChip from './FieldChip'
 type Props = {
   draft: Draft
   products: Record<string, Product>
+  /** Confirm and Save. The card disables the button while `saving` is true. */
+  onSave: () => void
+  onEdit: () => void
+  saving: boolean
 }
 
 /**
@@ -32,7 +36,7 @@ function flagged(draft: Draft, path: string): boolean {
  * The confirm card (C2.2). Every number comes from the server. The card only arranges and formats
  * them: it never adds, subtracts or computes an amount.
  */
-export default function ConfirmCard({ draft, products }: Props) {
+export default function ConfirmCard({ draft, products, onSave, onEdit, saving }: Props) {
   const paths = linePaths(draft.lines)
   const customer = draft.customer
   const name = customer?.name ?? ''
@@ -83,6 +87,26 @@ export default function ConfirmCard({ draft, products }: Props) {
         <p className="text-sm text-stone-500">
           Parser: <span className="font-semibold text-stone-700">{PARSER_LABEL[draft.parser]}</span>
         </p>
+
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving || draft.missing.length > 0}
+            aria-busy={saving}
+            className="btn min-h-16 w-full bg-teal-700 text-white shadow disabled:bg-stone-400"
+          >
+            {saving ? 'Saving…' : 'Confirm and Save'}
+          </button>
+          <button
+            type="button"
+            onClick={onEdit}
+            disabled={saving}
+            className="btn min-h-14 w-full border-2 border-teal-700 bg-white text-teal-800 disabled:opacity-50"
+          >
+            Edit
+          </button>
+        </div>
       </div>
     </article>
   )

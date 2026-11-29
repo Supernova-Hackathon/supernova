@@ -1,10 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import type { Draft } from '../api/types'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { commit, turn } from '../api/client'
+import { messageFor } from '../api/messages'
+import type { CommitResult, Draft, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
-import { useProducts } from '../hooks/useProducts'
+import { qtyFromBase, rupees } from '../format'
+import { productWord, useProducts } from '../hooks/useProducts'
 
 export type Lang = 'gu' | 'hi' | 'en'
 
@@ -14,39 +17,133 @@ const LANGS: { id: Lang; label: string }[] = [
   { id: 'en', label: 'English' },
 ]
 
+type Notice = { kind: 'ok' | 'info' | 'error'; text: string }
+
+const NOTICE_STYLE: Record<Notice['kind'], string> = {
+  ok: 'border-green-600 bg-green-50 text-green-900',
+  info: 'border-stone-300 bg-white text-stone-800',
+  error: 'border-red-600 bg-red-50 text-red-900',
+}
+
 export default function Bolo() {
   const [lang, setLang] = useState<Lang>('gu')
   const [mic, setMic] = useState<MicState>('idle')
   const [text, setText] = useState('')
   const [transcript, setTranscript] = useState({ text: '', source: '' })
   const [draft, setDraft] = useState<Draft | null>(null)
-  const { byId: products } = useProducts()
+  const [sending, setSending] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const savingRef = useRef(false)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const { byId: products, reload: reloadProducts } = useProducts()
 
   // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
+  // Add &draft_id=<id> to use a draft that is stored in DynamoDB, so Confirm and Save does a real commit.
   useEffect(() => {
-    if (import.meta.env.DEV && new URLSearchParams(location.search).get('fixture') === '1') {
-      import('../fixtures/hero_draft.json').then((m) => setDraft(m.default as Draft))
+    const q = new URLSearchParams(location.search)
+    if (import.meta.env.DEV && q.get('fixture') === '1') {
+      import('../fixtures/hero_draft.json').then((m) => {
+        const fixture = m.default as Draft
+        setDraft({ ...fixture, draft_id: q.get('draft_id') ?? fixture.draft_id })
+      })
     }
   }, [])
 
   // C3.1 replaces this toggle with the recorder.
   const onMic = () => setMic((m) => (m === 'idle' ? 'listening' : 'idle'))
 
-  // C2.x sends the text to /api/turn with language_hint = lang.
-  const onSend = (e: FormEvent) => {
+  /** Show the answer of POST /api/turn. Person B decides the action; the page only follows it. */
+  const showTurn = (res: TurnResponse) => {
+    if (res.error) {
+      setNotice({ kind: 'error', text: res.say || res.error.message })
+      return
+    }
+    switch (res.action) {
+      case 'confirm':
+        setDraft(res.draft ?? null)
+        setNotice(null)
+        return
+      case 'saved':
+      case 'cancelled':
+      case 'undone':
+        setDraft(null)
+        setNotice({ kind: res.action === 'saved' ? 'ok' : 'info', text: res.say })
+        if (res.action !== 'cancelled') reloadProducts()
+        return
+      default:
+        // ask, choose, repeat, new_customer, answer, open_field_for_typing: C3.x and B3.x add the flows.
+        if (res.draft) setDraft(res.draft)
+        setNotice({ kind: 'info', text: res.say })
+        if (res.action === 'open_field_for_typing') inputRef.current?.focus()
+    }
+  }
+
+  const onSend = async (e: FormEvent) => {
     e.preventDefault()
     const typed = text.trim()
-    if (!typed) return
+    if (!typed || sending) return
     setTranscript({ text: typed, source: 'Typed' })
     setText('')
+    setSending(true)
+    try {
+      // The open draft goes with the turn, so "haan" or "na, 850 hata" act on it (B2.6, B3.2).
+      showTurn(
+        await turn({
+          text: typed,
+          language_hint: lang,
+          source: 'typed',
+          stt_provider: 'typed',
+          draft_id: draft?.draft_id ?? null,
+        }),
+      )
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
+  const onSave = async () => {
+    if (!draft || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const result = await commit({ draft_id: draft.draft_id, confirm_text: 'tap:save', source: 'typed' })
+      setDraft(null)
+      setNotice({ kind: 'ok', text: savedText(result) })
+      reloadProducts()
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      savingRef.current = false
+      setSaving(false)
+    }
+  }
+
+  /** Edit: put the original text in the text box to change and send again. Tap-to-edit is C3.3. */
+  const onEdit = () => {
+    if (!draft) return
+    setText(draft.raw_text)
+    inputRef.current?.focus()
   }
 
   return (
     <Page title="Bolo">
       <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
 
+      {notice && (
+        <p
+          role={notice.kind === 'error' ? 'alert' : 'status'}
+          className={`rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
+        >
+          {notice.text}
+        </p>
+      )}
+
       {draft ? (
-        <ConfirmCard draft={draft} products={products} />
+        <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />
       ) : (
         <Transcript text={transcript.text} source={transcript.source} />
       )}
@@ -62,6 +159,7 @@ export default function Bolo() {
         </label>
         <input
           id="bolo-text"
+          ref={inputRef}
           type="text"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -72,7 +170,8 @@ export default function Bolo() {
         />
         <button
           type="submit"
-          disabled={!text.trim()}
+          disabled={!text.trim() || sending}
+          aria-busy={sending}
           className="btn min-h-14 bg-teal-700 text-white disabled:bg-stone-300"
         >
           Send
@@ -97,4 +196,20 @@ export default function Bolo() {
       </div>
     </Page>
   )
+}
+
+/** The success message, from the values that the server read back after the write. */
+function savedText(result: CommitResult): string {
+  const parts = ['Saved.']
+  const c = result.customer
+  if (c) {
+    parts.push(
+      c.balance_paise < 0
+        ? `${c.name}: ${rupees(Math.abs(c.balance_paise))} advance jama.`
+        : `${c.name}: Baaki ${rupees(c.balance_paise)}.`,
+    )
+  }
+  const byId = Object.fromEntries(result.products.map((p) => [p.id, p]))
+  for (const p of result.products) parts.push(`${productWord(p.id, byId)}: ${qtyFromBase(p.stock_base, p)}.`)
+  return parts.join(' ')
 }
