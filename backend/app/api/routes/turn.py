@@ -54,7 +54,7 @@ ASKING = {"ask", "choose", "new_customer", "open_field_for_typing"}
 def turn(body: TurnRequest) -> TurnResponse:
     n = normalize(body.text)
     draft = repo.get_draft(body.draft_id) if body.draft_id else None
-    lang = _language(n, draft)
+    lang = _language(n, draft, body.language_hint)
 
     # 1. Empty or noise: never parse it, make no draft.
     # A card that sends a draft id (open or expired) is answering: one word is enough.
@@ -221,7 +221,8 @@ def _question(field: str, draft: Draft, extraction: ExtractionResult | None, lan
             stated = extraction.payment.amount_paise
         if stated is not None:
             return replies.ask("payment.amount_paise", lang, amount_paise=stated)
-    return replies.ask(field, lang, customer=name)
+    stored = repo.get_customer(draft.customer.id) if draft.customer else None
+    return replies.ask(field, lang, customer=name, customer_aliases=stored.aliases if stored else ())
 
 
 # ---------------------------------------------------------------------------
@@ -519,8 +520,21 @@ def _error(action: str, key: str, code: str, lang: str) -> TurnResponse:
 # ---------------------------------------------------------------------------
 
 
-def _language(n: Normalized, draft: Draft | None) -> str:
-    """Reply in the language of the last full sentence. "haan", "450" or a name keeps the draft's."""
-    if draft is not None and draft.language and len(n.tokens) <= SHORT_ANSWER:
-        return draft.language
+def _is_short(n: Normalized) -> bool:
+    """A short answer: "haan", a number, a name — or any global phrase ("haan ji, save karo")."""
+    return len(dialog.meaningful(n)) <= SHORT_ANSWER or lexicon.global_intent(n.tokens) is not None
+
+
+def _language(n: Normalized, draft: Draft | None, hint: str | None = None) -> str:
+    """Reply in the language of the last full sentence (B4.2, PLAN.md section 6.5).
+
+    A full sentence sets the session language. A short answer keeps the open draft's language, else
+    the session's, else a `language_hint` that names one of the four forms.
+    """
+    if not n.tokens or _is_short(n):
+        for lang in (draft.language if draft else None, dialog.session_language(), hint):
+            if lang in replies.FORMS:
+                return lang
+        return n.language
+    dialog.note_language(n.language)
     return n.language

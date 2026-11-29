@@ -13,13 +13,17 @@ def clean_env(monkeypatch):
 
     for name in ("OPENAI_API_KEY", "OPENAI_TRANSCRIPTION_MODEL", "OPENAI_LLM_MODEL", "STT_CHAIN", "LLM_CHAIN", "TTS_CHAIN"):
         monkeypatch.delenv(name, raising=False)
+    from app.understand import dialog
+
     get_settings.cache_clear()
     router.reset_health()
     router.reset_log()
+    dialog.reset()  # Person B: retries, working extractions and the session language (B4.2)
     yield
     get_settings.cache_clear()
     router.reset_health()
     router.reset_log()
+    dialog.reset()
 
 
 @pytest.fixture

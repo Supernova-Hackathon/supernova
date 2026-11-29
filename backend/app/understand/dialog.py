@@ -131,6 +131,21 @@ _retries: dict[str, dict[str, int]] = {}
 _extractions: dict[str, ExtractionResult] = {}
 
 
+# The session language (B4.2): the language of the last full sentence. One demo shop, no login, so
+# one value for the shop. A short answer ("haan", "450", a name) never changes it.
+_session: dict[str, str | None] = {"language": None}
+
+
+def session_language() -> str | None:
+    with _lock:
+        return _session["language"]
+
+
+def note_language(language: str) -> None:
+    with _lock:
+        _session["language"] = language
+
+
 def remember(draft_id: str, extraction: ExtractionResult) -> None:
     with _lock:
         _extractions[draft_id] = extraction
@@ -163,3 +178,4 @@ def reset() -> None:
     with _lock:
         _retries.clear()
         _extractions.clear()
+        _session["language"] = None

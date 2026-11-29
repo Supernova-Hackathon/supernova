@@ -363,10 +363,10 @@ def say(key: str, language: str | None, **values) -> str:
     return text[:1].upper() + text[1:] if text[:1].isascii() else text
 
 
-def _who_prefix(name: str | None, lang: str) -> str:
+def _who_prefix(name: str | None, lang: str, aliases: Iterable[str] = ()) -> str:
     if not name:
         return ""
-    who = address(name, lang)
+    who = address(name, lang, aliases)
     return {"gu-Latn": f"{who} ne ", "gu-Gujr": f"{who}ને ", "hi": f"{who} को ", "en": f"{who}: "}[lang]
 
 
@@ -405,15 +405,15 @@ def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] =
 
 def ask(field: str, language: str | None, *, customer: str | None = None, product: str | None = None,
         unit: str | None = None, base_unit: str | None = None, amount_paise: int | None = None,
-        alt_paise: int | None = None) -> str:
+        alt_paise: int | None = None, customer_aliases: Iterable[str] = ()) -> str:
     """One question for one field (dialog check 4 and 7)."""
     lang = form(language)
     if field == "customer":
         return say("ask.customer", lang)
     if field == "amount":
-        return say("ask.amount", lang, who=_who_prefix(customer, lang))
+        return say("ask.amount", lang, who=_who_prefix(customer, lang, customer_aliases))
     if field == "items":
-        return say("ask.items", lang, who=_who_prefix(customer, lang))
+        return say("ask.items", lang, who=_who_prefix(customer, lang, customer_aliases))
     if field.startswith("pack_size"):
         base = _BASE.get(base_unit or "", {}).get(lang, base_unit or "")
         unit_word = UNIT_WORDS.get(unit or "", {}).get(lang, unit or "")
