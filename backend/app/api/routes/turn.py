@@ -13,11 +13,14 @@ math stays in the draft builder and the next step stays in the dialog.
 from __future__ import annotations
 
 import re
+from datetime import date as Date
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from app.config import get_settings
 from app.contracts.errors import (
     ConflictError,
     DuplicateError,
@@ -65,6 +68,10 @@ def turn(body: TurnRequest) -> TurnResponse:
     intent = lexicon.global_intent(n.tokens)
     if intent:
         return _global(intent, body, draft, lang)
+
+    # "Ramesh ne udhaar aapu ke nahi?": facts only, never advice (B4.4). Before either parser runs.
+    if dialog.is_credit_advice(n):
+        return _advice(body.text, lang)
 
     if draft is not None:
         # "na, 850 hata" / "na, Mohan ne": a correction of the open draft (B3.2).
@@ -398,6 +405,51 @@ def _answer(extraction: ExtractionResult, lang: str, focus: str | None = None) -
         return TurnResponse(action="answer", language=lang, say=" ".join(parts), answer={"kind": "stock", "products": rows})
 
     return _balance(extraction, lang)
+
+
+def _last_payment(customer_id: str):
+    """(entry, paise paid) of the customer's last payment, or None. Undone entries do not count."""
+    entries = repo.list_customer_entries(customer_id)  # newest first
+    undone = {e.reverses_id for e in entries if e.reverses_id}
+    for e in entries:
+        if e.type == "reversal" or e.id in undone or e.type not in {"payment", "mixed"}:
+            continue
+        cash_sales = sum(i.amount_paise for i in e.items if i.kind == "cash_sale")
+        paid = e.cash_paise - cash_sales
+        if paid > 0:
+            return e, paid
+    return None
+
+
+def _advice(text: str, lang: str) -> TurnResponse:
+    """B4.4: the balance and the last payment, then "Aa nirnay tamaro chhe." No recommendation."""
+    found = clarify.read_customer(text, repo.list_customers())
+    if found is not None and not found.match_id and found.candidates:
+        cands = [c for c in (repo.get_customer(cid) for cid in found.candidates) if c is not None]
+        if cands:
+            return TurnResponse(action="choose", language=lang, ask_field="customer",
+                                candidates=[Candidate(id=c.id, name=c.name) for c in cands],
+                                say=f"{replies.say('advice.refuse', lang)} {replies.choose([c.name for c in cands], lang)}")
+    stored = repo.get_customer(found.match_id) if found is not None and found.match_id else None
+    if stored is None:
+        return TurnResponse(action="answer", language=lang, say=replies.advice_answer(lang),
+                            answer={"kind": "advice", "customer_id": None})
+    last = _last_payment(stored.id)
+    days = paid = date = None
+    if last is not None:
+        entry, paid = last
+        tz = ZoneInfo(get_settings().shop_timezone)
+        day = entry.ts.astimezone(tz).date()
+        days = (Date.fromisoformat(totals.today()) - day).days
+        date = day.isoformat()
+    say = replies.advice_answer(lang, stored.name, stored.balance_paise, stored.aliases, days, paid)
+    return TurnResponse(
+        action="answer",
+        language=lang,
+        say=say,
+        answer={"kind": "advice", "customer_id": stored.id, "name": stored.name,
+                "balance_paise": stored.balance_paise, "last_payment_date": date, "last_payment_paise": paid},
+    )
 
 
 def _sold_today(lang: str) -> TurnResponse:

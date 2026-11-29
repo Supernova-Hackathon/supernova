@@ -320,6 +320,31 @@ T: dict[str, dict[str, str]] = {
         "hi": "आज अभी कुछ नहीं बिका.",
         "en": "Nothing sold today yet.",
     },
+    # B4.4 — facts only, never a recommendation (PLAN.md section 9, rule 7)
+    "advice.refuse": {
+        "gu-Latn": "Aa nirnay tamaro chhe.",
+        "gu-Gujr": "આ નિર્ણય તમારો છે.",
+        "hi": "यह फ़ैसला आपका है.",
+        "en": "That decision is yours.",
+    },
+    "advice.last_payment": {
+        "gu-Latn": "Chhelli payment {when}, {amount}.",
+        "gu-Gujr": "છેલ્લી ચુકવણી {when}, {amount}.",
+        "hi": "पिछला भुगतान {when}, {amount}.",
+        "en": "Last payment {when}, {amount}.",
+    },
+    "advice.no_payment": {
+        "gu-Latn": "Haji koi payment nathi.",
+        "gu-Gujr": "હજી કોઈ ચુકવણી નથી.",
+        "hi": "अभी तक कोई भुगतान नहीं.",
+        "en": "No payment yet.",
+    },
+    "advice.no_customer": {
+        "gu-Latn": "Customer nu naam sathe farithi puchho.",
+        "gu-Gujr": "ગ્રાહકના નામ સાથે ફરીથી પૂછો.",
+        "hi": "ग्राहक के नाम के साथ फिर से पूछिए.",
+        "en": "Please ask again with the customer's name.",
+    },
     "cancelled": {
         "gu-Latn": "Thik chhe, entry cancel kari.",
         "gu-Gujr": "ઠીક છે, એન્ટ્રી કેન્સલ કરી.",
@@ -500,6 +525,35 @@ def sold_answer(rows: list[tuple[str, str]], language: str | None) -> str:
     if not rows:
         return say("answer.sold_none", lang)
     return say("answer.sold", lang, items=", ".join(f"{qty} {product_word(pid, lang)}" for pid, qty in rows))
+
+
+_WHEN = {
+    "gu-Latn": ("aaje", "kale", "{n} divas pehla"),
+    "gu-Gujr": ("આજે", "ગઈકાલે", "{n} દિવસ પહેલાં"),
+    "hi": ("आज", "कल", "{n} दिन पहले"),
+    "en": ("today", "yesterday", "{n} days ago"),
+}
+
+
+def days_ago(days: int, language: str | None) -> str:
+    today, yesterday, older = _WHEN[form(language)]
+    return today if days <= 0 else yesterday if days == 1 else older.format(n=days)
+
+
+def advice_answer(language: str | None, name: str | None = None, balance_paise: int | None = None,
+                  aliases: Iterable[str] = (), paid_days_ago: int | None = None, paid_paise: int | None = None) -> str:
+    """ "Aa nirnay tamaro chhe. Ramesh bhai nu baaki ₹4,500 chhe. Chhelli payment 3 divas pehla, ₹1,000." """
+    lang = form(language)
+    parts = [say("advice.refuse", lang)]
+    if name is None or balance_paise is None:
+        parts.append(say("advice.no_customer", lang))
+        return " ".join(parts)
+    parts.append(balance_answer(name, balance_paise, lang, aliases))
+    if paid_days_ago is None or paid_paise is None:
+        parts.append(say("advice.no_payment", lang))
+    else:
+        parts.append(say("advice.last_payment", lang, when=days_ago(paid_days_ago, lang), amount=money(paid_paise)))
+    return " ".join(parts)
 
 
 def balance_answer(name: str, balance_paise: int, language: str | None, aliases: Iterable[str] = ()) -> str:

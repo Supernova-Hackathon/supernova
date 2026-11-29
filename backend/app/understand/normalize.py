@@ -186,7 +186,7 @@ def romanize(token: str) -> str:
 _GU_WORDS = frozenset(
     "chhe nu ne no ni na aapya aapyu lidhu lidha ketlu ketla baaki jama ma maa karavya aavya "
     "malya vechyu vechya hisaab bataavo aaj aaje ane rupiya bachyu thayu kidhu sahi hata chhelli farithi "
-    "rehva".split()
+    "rehva aapu aapun devu joie joiye".split()
 )
 _HI_WORDS = frozenset(
     "hai hain ka ko ki ke diya diye diyaa kitna kitni mein se aaya aaye becha bataao bata kar "

@@ -97,6 +97,29 @@ def query_focus(n: Normalized) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# No credit advice (B4.4, PLAN.md section 9 rule 7) — before either parser runs
+# ---------------------------------------------------------------------------
+
+_CREDIT = {"udhaar", "credit"}
+# "should I give / give or not": a question about the decision, not a statement of what happened
+_DECIDE_VERBS = {"aapu", "aapun", "apu", "aapvu", "devu", "deu", "dun", "doon", "daun", "dau", "denaa", "dena"}
+_MODALS = {"joie", "joiye", "joiae", "joia", "chahiye", "chaahie", "chaahiye", "chahie", "should"}
+_OR_NOT = {("ke", "nahi"), ("ke", "nahin"), ("ki", "nahi"), ("ki", "nahin"), ("ya", "nahi"), ("ya", "nahin"), ("or", "not")}
+
+
+def is_credit_advice(n: Normalized) -> bool:
+    """ "Ramesh ne udhaar aapu ke nahi?" / "क्या रमेश को उधार दूं?" / "Should I give Ramesh credit?"
+
+    A credit word with a decision word. "Ramesh ne udhaar aapyu" (it happened) is not a question.
+    """
+    words = set(n.roman)
+    if not words & _CREDIT:
+        return False
+    pairs = set(zip(n.roman, n.roman[1:]))
+    return bool(words & _MODALS or words & _DECIDE_VERBS or pairs & _OR_NOT)
+
+
+# ---------------------------------------------------------------------------
 # Checks 4 to 9
 # ---------------------------------------------------------------------------
 
