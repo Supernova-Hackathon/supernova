@@ -1,15 +1,21 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, turn } from '../api/client'
+import { commit, transcribe, turn } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { CommitResult, Draft, TurnResponse } from '../api/types'
+import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
 import { qtyFromBase, rupees } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
+import { useStatus } from '../hooks/useStatus'
+import { STT_LABEL } from '../labels'
+import { startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
+
+/** The chip language as BCP 47, for /api/transcribe. */
+const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'gu', label: 'ગુજરાતી' },
@@ -29,7 +35,7 @@ export default function Bolo() {
   const [lang, setLang] = useState<Lang>('gu')
   const [mic, setMic] = useState<MicState>('idle')
   const [text, setText] = useState('')
-  const [transcript, setTranscript] = useState({ text: '', source: '' })
+  const [transcript, setTranscript] = useState<{ text: string; source: SttProvider | null }>({ text: '', source: null })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -37,6 +43,11 @@ export default function Bolo() {
   const savingRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { byId: products, reload: reloadProducts } = useProducts()
+  const { status } = useStatus()
+  const session = useRef<RecordingSession | null>(null)
+
+  // Release the mic if the page closes while it records.
+  useEffect(() => () => session.current?.cancel(), [])
 
   // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
   // Add &draft_id=<id> to use a draft that is stored in DynamoDB, so Confirm and Save does a real commit.
@@ -50,8 +61,73 @@ export default function Bolo() {
     }
   }, [])
 
-  // C3.1 replaces this toggle with the recorder.
-  const onMic = () => setMic((m) => (m === 'idle' ? 'listening' : 'idle'))
+  /** No server speech: focus the text box. C4.1 adds browser speech here. */
+  const useTextBox = () => {
+    inputRef.current?.focus()
+  }
+
+  /** Mic tap (C3.1). First tap records; second tap stops and sends the audio to /api/transcribe. */
+  const onMic = async () => {
+    if (mic === 'thinking') return
+    if (mic === 'listening') {
+      void finishRecording()
+      return
+    }
+    if (status?.stt.active !== 'openai') {
+      useTextBox()
+      return
+    }
+    try {
+      session.current = await startRecording(() => void finishRecording())
+      setNotice(null)
+      setMic('listening')
+    } catch {
+      // C3.2 shows a message for each mic error.
+      useTextBox()
+    }
+  }
+
+  const finishRecording = async () => {
+    const s = session.current
+    if (!s) return
+    session.current = null
+    setMic('thinking')
+    setNotice({ kind: 'info', text: 'Samjhi rahyo chhu...' })
+    try {
+      const rec = await s.stop()
+      const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
+      if (res.use_browser || !res.text) {
+        setNotice(null)
+        useTextBox()
+        return
+      }
+      setTranscript({ text: res.text, source: 'openai' })
+      await sendTurn({
+        text: res.text,
+        language_hint: lang,
+        source: 'voice',
+        stt_provider: 'openai',
+        stt_confidence: res.confidence ?? null,
+        low_confidence_tokens: res.low_confidence_tokens,
+      })
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setMic('idle')
+    }
+  }
+
+  /** One turn. The open draft goes with it, so "haan" or "na, 850 hata" act on it (B2.6, B3.2). */
+  const sendTurn = async (req: Omit<TurnRequest, 'draft_id'>) => {
+    setSending(true)
+    try {
+      showTurn(await turn({ ...req, draft_id: draft?.draft_id ?? null }))
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
 
   /** Show the answer of POST /api/turn. Person B decides the action; the page only follows it. */
   const showTurn = (res: TurnResponse) => {
@@ -83,25 +159,9 @@ export default function Bolo() {
     e.preventDefault()
     const typed = text.trim()
     if (!typed || sending) return
-    setTranscript({ text: typed, source: 'Typed' })
+    setTranscript({ text: typed, source: 'typed' })
     setText('')
-    setSending(true)
-    try {
-      // The open draft goes with the turn, so "haan" or "na, 850 hata" act on it (B2.6, B3.2).
-      showTurn(
-        await turn({
-          text: typed,
-          language_hint: lang,
-          source: 'typed',
-          stt_provider: 'typed',
-          draft_id: draft?.draft_id ?? null,
-        }),
-      )
-    } catch (err) {
-      setNotice({ kind: 'error', text: messageFor(err) })
-    } finally {
-      setSending(false)
-    }
+    await sendTurn({ text: typed, language_hint: lang, source: 'typed', stt_provider: 'typed' })
   }
 
   /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
@@ -145,7 +205,7 @@ export default function Bolo() {
       {draft ? (
         <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />
       ) : (
-        <Transcript text={transcript.text} source={transcript.source} />
+        <Transcript text={transcript.text} source={transcript.source ? STT_LABEL[transcript.source] : undefined} />
       )}
 
       <div className="flex justify-center py-4">

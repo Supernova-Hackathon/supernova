@@ -1,0 +1,112 @@
+// Record one sentence from the mic with MediaRecorder (C3.1). The audio goes only to our backend
+// (POST /api/transcribe). The browser never calls OpenAI and never holds a key.
+
+export type Recording = {
+  blob: Blob
+  mimeType: string
+  durationMs: number
+}
+
+export type RecordingSession = {
+  /** Stop and return the audio. Releases the mic. */
+  stop: () => Promise<Recording>
+  /** Stop and drop the audio. Releases the mic. Safe to call more than once. */
+  cancel: () => void
+}
+
+export type MicErrorKind = 'denied' | 'no_mic' | 'unsupported' | 'failed'
+
+export class MicError extends Error {
+  readonly kind: MicErrorKind
+
+  constructor(kind: MicErrorKind, message: string) {
+    super(message)
+    this.name = 'MicError'
+    this.kind = kind
+  }
+}
+
+/** The longest recording. One sentence is enough (C3.1). */
+export const MAX_RECORDING_MS = 30_000
+
+const PREFERRED_TYPES = ['audio/webm;codecs=opus', 'audio/mp4']
+
+/** `audio/webm;codecs=opus` if the browser can record it, else `audio/mp4`, else the browser default. */
+export function pickMimeType(): string | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return undefined
+  return PREFERRED_TYPES.find((t) => MediaRecorder.isTypeSupported(t))
+}
+
+/** True if this browser can record audio with MediaRecorder. Needs a secure page (https or localhost). */
+export function canRecord(): boolean {
+  return typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+}
+
+function toMicError(e: unknown): MicError {
+  const name = e instanceof DOMException ? e.name : ''
+  if (name === 'NotAllowedError' || name === 'SecurityError') return new MicError('denied', 'Mic permission denied')
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') return new MicError('no_mic', 'No mic found')
+  return new MicError('failed', e instanceof Error ? e.message : 'Mic failed')
+}
+
+/** Stop every track, so the browser turns off its mic indicator. */
+export function releaseStream(stream: MediaStream | null | undefined) {
+  stream?.getTracks().forEach((t) => t.stop())
+}
+
+/**
+ * Open the mic and start recording. `onAutoStop` runs when the recording must end on its own
+ * (the 30-second limit). The caller then calls `stop()` as usual.
+ */
+export async function startRecording(onAutoStop: () => void, maxMs = MAX_RECORDING_MS): Promise<RecordingSession> {
+  if (!canRecord()) throw new MicError('unsupported', 'MediaRecorder is not available')
+
+  let stream: MediaStream
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    })
+  } catch (e) {
+    throw toMicError(e)
+  }
+
+  const mimeType = pickMimeType()
+  let rec: MediaRecorder
+  try {
+    rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+  } catch (e) {
+    releaseStream(stream)
+    throw toMicError(e)
+  }
+
+  const chunks: Blob[] = []
+  rec.addEventListener('dataavailable', (ev) => {
+    if (ev.data.size > 0) chunks.push(ev.data)
+  })
+  const stopped = new Promise<void>((resolve) => rec.addEventListener('stop', () => resolve(), { once: true }))
+
+  const startedAt = performance.now()
+  rec.start(250) // a chunk every 250 ms, so a stop never loses the last words
+  const limit = window.setTimeout(onAutoStop, maxMs)
+
+  let done = false
+  const finish = () => {
+    done = true
+    window.clearTimeout(limit)
+    if (rec.state !== 'inactive') rec.stop()
+  }
+
+  return {
+    async stop() {
+      if (!done) finish()
+      await stopped
+      releaseStream(stream)
+      const type = rec.mimeType || mimeType || 'audio/webm'
+      return { blob: new Blob(chunks, { type }), mimeType: type, durationMs: Math.round(performance.now() - startedAt) }
+    },
+    cancel() {
+      if (!done) finish()
+      releaseStream(stream)
+    },
+  }
+}
