@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { commit, editDraft, getStatus, transcribe, turn, undo } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
+import type { Candidate, CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
@@ -20,7 +20,10 @@ export type Lang = 'gu' | 'hi' | 'en'
 /** The chip language as BCP 47, for /api/transcribe. */
 const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
 
-/** The chip language as a reply form, for text the browser speaks itself (C4.2). */
+/**
+ * The chip language as a reply form: the language_hint of /api/turn (B's _language() takes only the four
+ * forms) and the language of text the browser speaks itself (C4.2).
+ */
 const CHIP_FORM: Record<Lang, Language> = { gu: 'gu-Latn', hi: 'hi', en: 'en' }
 
 /** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
@@ -56,6 +59,9 @@ const LANGS: { id: Lang; label: string }[] = [
 
 type Notice = { kind: 'ok' | 'info' | 'error'; text: string }
 
+/** A question that Person B answers best with a tap: which customer, or a new customer. */
+type Choice = { kind: 'choose'; candidates: Candidate[] } | { kind: 'new_customer' }
+
 /** Undo is open for 5 minutes after a save (C4.5). The server checks the same limit (A4.2). */
 const UNDO_MS = 5 * 60 * 1000
 
@@ -77,6 +83,7 @@ export default function Bolo() {
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [choice, setChoice] = useState<Choice | null>(null)
   const savingRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { byId: products, reload: reloadProducts } = useProducts()
@@ -183,7 +190,7 @@ export default function Bolo() {
       setTranscript({ text: heard.text, source: 'browser', lang: speechLang })
       await sendTurn({
         text: heard.text,
-        language_hint: lang,
+        language_hint: CHIP_FORM[lang],
         source: 'voice',
         stt_provider: 'browser',
         stt_confidence: heard.confidence,
@@ -230,7 +237,7 @@ export default function Bolo() {
       setTranscript({ text: res.text, source: 'openai', lang: langAttr(res.language) ?? SPEECH_LANG[lang] })
       await sendTurn({
         text: res.text,
-        language_hint: lang,
+        language_hint: CHIP_FORM[lang],
         source: 'voice',
         stt_provider: 'openai',
         stt_confidence: res.confidence ?? null,
@@ -265,6 +272,14 @@ export default function Bolo() {
   const showTurn = (res: TurnResponse) => {
     void speak(res.say, res.language)
     replyLang.current = res.language
+    // Buttons for "which customer?" when there is a draft to put the answer in (the edit route).
+    setChoice(
+      res.action === 'choose' && res.draft && res.candidates.length
+        ? { kind: 'choose', candidates: res.candidates }
+        : res.action === 'new_customer' && res.draft
+          ? { kind: 'new_customer' }
+          : null,
+    )
     if (res.error) {
       setNotice({ kind: 'error', text: res.say || res.error.message })
       return
@@ -297,13 +312,13 @@ export default function Bolo() {
     if (!typed || sending) return
     setTranscript({ text: typed, source: 'typed' })
     setText('')
-    await sendTurn({ text: typed, language_hint: lang, source: 'typed', stt_provider: 'typed' })
+    await sendTurn({ text: typed, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' })
   }
 
   /** A changed transcript is a new sentence: it gives a new card (C3.4). */
   const onResend = async (changed: string) => {
     setTranscript({ text: changed, source: 'typed' })
-    await sendTurn({ text: changed, language_hint: lang, source: 'typed', stt_provider: 'typed' }, false)
+    await sendTurn({ text: changed, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' }, false)
   }
 
   /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
@@ -383,6 +398,28 @@ export default function Bolo() {
     }
   }
 
+  /** "Which customer?" (C-2): a tap puts that customer id in the draft through the edit route. */
+  const onChoose = async (c: Candidate) => {
+    if (!draft || sending) return
+    setChoice(null)
+    setSending(true)
+    try {
+      showTurn(await editDraft(draft.draft_id, { field: 'customer', value: c.id }))
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** "Navo customer banavu?": the same "haan" or "na" that the shopkeeper could say (B2.6). */
+  const onNewCustomer = async (yes: boolean) => {
+    setChoice(null)
+    const word = yes ? 'haan' : 'na'
+    setTranscript({ text: word, source: 'typed' })
+    await sendTurn({ text: word, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' })
+  }
+
   /** Edit: put the original text in the text box to change and send again. Tap a chip for one field. */
   const onEdit = () => {
     if (!draft) return
@@ -410,6 +447,41 @@ export default function Bolo() {
           className={`flex flex-col gap-2 rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
         >
           <p>{notice.text}</p>
+          {choice?.kind === 'choose' && (
+            <div className="flex flex-wrap gap-2">
+              {choice.candidates.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => void onChoose(c)}
+                  disabled={sending}
+                  className="btn min-h-12 border-2 border-teal-700 bg-white text-teal-800 disabled:opacity-50"
+                >
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {choice?.kind === 'new_customer' && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void onNewCustomer(true)}
+                disabled={sending}
+                className="btn min-h-12 bg-teal-700 text-white disabled:opacity-50"
+              >
+                Haan, navo grahak
+              </button>
+              <button
+                type="button"
+                onClick={() => void onNewCustomer(false)}
+                disabled={sending}
+                className="btn min-h-12 border-2 border-stone-400 bg-white text-stone-700 disabled:opacity-50"
+              >
+                Na
+              </button>
+            </div>
+          )}
           {notice.kind === 'ok' && undoOpen && (
             <button
               type="button"
