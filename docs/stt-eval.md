@@ -5,7 +5,7 @@ default stays the provisional `gpt-4o-transcribe` (A3.2), which the key lists.
 
 ## How to run
 
-1. Put about 20 recordings in `reference/audio/` (git-ignored; never commit audio), each with a `.txt`
+1. Put about 20 recordings in [`reference/audio/`](../reference/audio/README.md) (audio is git-ignored), each with a `.txt`
    holding the correct words. Name them `<lang>_<nn>[_noise].<ext>` with `lang` one of `gu`, `hi`,
    `hinglish`, `gu-en`, and `_fan`, `_tv` or `_noise` for the two or more noisy ones.
    Use only the demo customer names.

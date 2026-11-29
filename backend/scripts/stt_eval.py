@@ -345,11 +345,13 @@ def main() -> int:
             print(f"warning: {p}")
         print(f"{len(recs)} recordings in {args.audio_dir}")
         if args.dry_run:
+            if not recs:
+                print(f"No recordings yet; see {args.audio_dir / 'README.md'}.")
             for r in recs:
                 print(f"  {r.path.name:28} {r.lang:9} {'noisy' if r.noisy else 'quiet':6} {r.reference}")
             return 0 if recs else 1
         if not recs:
-            print("No recordings. Add <lang>_<nn>.<ext> files with a .txt each (see the docstring).")
+            print(f"No recordings. Add <lang>_<nn>.<ext> files with a .txt each; see {args.audio_dir / 'README.md'}.")
             return 1
 
     if not os.environ.get("OPENAI_API_KEY"):

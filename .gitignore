@@ -223,5 +223,10 @@ __marimo__/
 .streamlit/secrets.toml
 
 # Hands-Free Khata
-reference/
+# Team material stays local. Only the folder layout of reference/audio/ is tracked:
+# recordings and their .txt files are never committed (A3.3).
+reference/*
+!reference/audio/
+reference/audio/*
+!reference/audio/README.md
 node_modules/
