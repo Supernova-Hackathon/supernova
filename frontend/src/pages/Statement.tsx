@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getStatement, isAbort } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { StatementEntry, StatementResponse } from '../api/types'
-import { TYPE_LABEL } from '../components/EntryRow'
+import { reversedIds, TYPE_LABEL } from '../components/EntryRow'
 import { rupees, when } from '../format'
 import { MODE_LABEL } from '../labels'
 
@@ -36,6 +36,8 @@ export default function Statement({ token }: { token: string }) {
       return () => window.clearTimeout(t)
     }
   }, [data])
+
+  const undone = reversedIds(data?.entries ?? [])
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-4 bg-white px-4 py-5">
@@ -72,7 +74,7 @@ export default function Statement({ token }: { token: string }) {
           <ol className="flex flex-col gap-2">
             {data.entries.map((e) => (
               <li key={e.id} className="break-inside-avoid rounded-xl border border-stone-200 p-3">
-                <StatementRow entry={e} names={data.product_names} />
+                <StatementRow entry={e} names={data.product_names} reversed={undone.has(e.id)} />
               </li>
             ))}
           </ol>
@@ -87,11 +89,22 @@ export default function Statement({ token }: { token: string }) {
 }
 
 /** One entry of the statement. The statement has no original sentence and no internal fields. */
-function StatementRow({ entry, names }: { entry: StatementEntry; names: Record<string, string> }) {
+function StatementRow({
+  entry,
+  names,
+  reversed,
+}: {
+  entry: StatementEntry
+  names: Record<string, string>
+  reversed: boolean
+}) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className={`flex flex-col gap-1 ${reversed ? 'text-stone-400 line-through' : ''}`}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-semibold">{TYPE_LABEL[entry.type]}</span>
+        <span className="font-semibold">
+          {reversed && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Cancel</span>}
+          {TYPE_LABEL[entry.type]}
+        </span>
         <time dateTime={entry.ts} className="shrink-0 text-sm text-stone-500">
           {when(entry.ts)}
         </time>
