@@ -1,0 +1,70 @@
+{
+  "$defs": {
+    "CapabilityStatus": {
+      "additionalProperties": false,
+      "properties": {
+        "active": {
+          "description": "The active provider: openai, browser or rules.",
+          "title": "Active",
+          "type": "string"
+        },
+        "chain": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Chain",
+          "type": "array"
+        },
+        "openai": {
+          "enum": [
+            "key set",
+            "key not set"
+          ],
+          "title": "Openai",
+          "type": "string"
+        }
+      },
+      "required": [
+        "active",
+        "chain",
+        "openai"
+      ],
+      "title": "CapabilityStatus",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "stt": {
+      "$ref": "#/$defs/CapabilityStatus"
+    },
+    "llm": {
+      "$ref": "#/$defs/CapabilityStatus"
+    },
+    "tts": {
+      "$ref": "#/$defs/CapabilityStatus"
+    },
+    "openai_key": {
+      "enum": [
+        "key set",
+        "key not set"
+      ],
+      "title": "Openai Key",
+      "type": "string"
+    },
+    "storage": {
+      "const": "dynamodb-local",
+      "default": "dynamodb-local",
+      "title": "Storage",
+      "type": "string"
+    }
+  },
+  "required": [
+    "stt",
+    "llm",
+    "tts",
+    "openai_key"
+  ],
+  "title": "StatusResponse",
+  "type": "object"
+}

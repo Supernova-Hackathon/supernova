@@ -1,0 +1,18 @@
+title = "Hands-Free Khata secret scan"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "openai-api-key"
+description = "OpenAI API key"
+regex = '''\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}\b'''
+keywords = ["sk-"]
+
+[allowlist]
+description = "Dummy AWS values for DynamoDB Local and fake keys in tests"
+regexTarget = "line"
+regexes = [
+  '''AWS_(ACCESS_KEY_ID|SECRET_ACCESS_KEY)\s*[:=]\s*\$?\{?[A-Z_:-]*dummy\}?''',
+  '''sk-test-FAKE[A-Za-z0-9]*''',
+]

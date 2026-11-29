@@ -1,0 +1,278 @@
+{
+  "$defs": {
+    "ExtractedCustomer": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "match_id": {
+          "anyOf": [
+            {
+              "pattern": "^c_[a-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Id"
+        },
+        "candidates": {
+          "items": {
+            "pattern": "^c_[a-z0-9_]+$",
+            "type": "string"
+          },
+          "title": "Candidates",
+          "type": "array"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0 to 1, or null.",
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "ExtractedCustomer",
+      "type": "object"
+    },
+    "ExtractedItem": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "product_id": {
+          "anyOf": [
+            {
+              "pattern": "^p_[a-z0-9_]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Product Id"
+        },
+        "qty": {
+          "anyOf": [
+            {
+              "description": "Integer quantity in the unit that the line names.",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Qty"
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0 to 1, or null.",
+          "title": "Confidence"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "ExtractedItem",
+      "type": "object"
+    },
+    "ExtractedPayment": {
+      "additionalProperties": false,
+      "properties": {
+        "amount_paise": {
+          "anyOf": [
+            {
+              "description": "Money in integer paise. 45000 is ₹450.",
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount Paise"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "enum": [
+                "cash",
+                "upi"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "0 to 1, or null.",
+          "title": "Confidence"
+        }
+      },
+      "title": "ExtractedPayment",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "intent": {
+      "anyOf": [
+        {
+          "enum": [
+            "payment",
+            "credit_sale",
+            "cash_sale",
+            "mixed",
+            "restock",
+            "query_balance",
+            "query_day",
+            "query_stock"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Intent"
+    },
+    "customer": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExtractedCustomer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "payment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ExtractedPayment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/ExtractedItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "stated_total_paise": {
+      "anyOf": [
+        {
+          "description": "Money in integer paise. 45000 is ₹450.",
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Stated Total Paise"
+    },
+    "missing": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Missing",
+      "type": "array"
+    },
+    "uncertain": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Uncertain",
+      "type": "array"
+    },
+    "language": {
+      "enum": [
+        "gu-Gujr",
+        "gu-Latn",
+        "hi",
+        "en"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "parser": {
+      "enum": [
+        "rules",
+        "openai"
+      ],
+      "title": "Parser",
+      "type": "string"
+    }
+  },
+  "required": [
+    "intent",
+    "language",
+    "parser"
+  ],
+  "title": "ExtractionResult",
+  "type": "object"
+}

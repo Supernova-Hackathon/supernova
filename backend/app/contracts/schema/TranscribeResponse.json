@@ -1,0 +1,87 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Text"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Language"
+    },
+    "confidence": {
+      "anyOf": [
+        {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "0 to 1, or null.",
+      "title": "Confidence"
+    },
+    "low_confidence_tokens": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Low Confidence Tokens",
+      "type": "array"
+    },
+    "provider": {
+      "enum": [
+        "openai",
+        "browser"
+      ],
+      "title": "Provider",
+      "type": "string"
+    },
+    "use_browser": {
+      "title": "Use Browser",
+      "type": "boolean"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "enum": [
+            "key_not_set",
+            "timeout",
+            "provider_error",
+            "audio_too_large"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reason"
+    }
+  },
+  "required": [
+    "provider",
+    "use_browser"
+  ],
+  "title": "TranscribeResponse",
+  "type": "object"
+}
