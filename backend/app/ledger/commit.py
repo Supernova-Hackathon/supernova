@@ -90,6 +90,7 @@ def commit(draft: Draft, confirm_text: str, source: str, *, now: datetime | None
             "corrected": draft.corrected,
             "hash": digest,
             "reversesId": None,
+            "byMode": dict(plan.by_mode),
         }
     )
     entry = repo.item_to_entry(entry_item)  # validates the entry against the contract before the write
