@@ -10,7 +10,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 # Defaults for empty model variables. Tasks A3.3 and A3.4 set these from an evaluation.
+# Transcription: provisional (A3.2) until scripts/stt_eval.py runs; see docs/stt-eval.md.
 DEFAULT_TRANSCRIPTION_MODEL = "gpt-4o-transcribe"
+# LLM: kept until the B3.6 accuracy run; must support strict structured outputs.
 DEFAULT_LLM_MODEL = "gpt-4o-mini"
 
 # Timeouts are not environment variables (work-orders section 5.8).
