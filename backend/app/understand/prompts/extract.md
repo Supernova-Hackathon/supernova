@@ -14,7 +14,8 @@ next or whether to save. Code does all of that.
 - `restock` — goods arrived at the shop ("10 bori chokha aavya").
 - `query_balance` — asks what a customer owes ("Ramesh bhai nu ketlu baaki chhe?").
 - `query_day` — asks for today's totals ("Aaj no total hisaab bataavo").
-- `query_stock` — asks how much of a product is left ("Tel ketlu bachyu chhe?").
+- `query_stock` — asks how much of a product is left ("Tel ketlu bachyu chhe?"), or how much was sold
+  today with no product named ("Aaje ketlo maal vechayo?": `query_stock` with no items).
 - `null` — none of these, or you cannot tell.
 
 ## The rule for "X ne … aapya"

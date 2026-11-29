@@ -75,6 +75,28 @@ def is_noise(n: Normalized, stt_confidence: float | None = None, has_draft: bool
 
 
 # ---------------------------------------------------------------------------
+# Queries (B4.1): what a "today" question asks for. Read from the words, so both parsers agree.
+# ---------------------------------------------------------------------------
+
+_FOCUS = {
+    "sold": {"vechayo", "vechaayo", "vechayu", "vechaayu", "vechai", "vechyo", "maal", "sold", "bikya", "bika",
+             "bikaa", "biki", "bike"},
+    "cash": {"cash", "rokda", "rokdaa", "rokad", "nakad", "nagad", "kesh"},
+    "upi": {"upi", "gpay", "googlepay", "phonepe", "paytm", "online"},
+    "credit": {"udhaar", "credit"},
+}
+
+
+def query_focus(n: Normalized) -> str | None:
+    """`sold`, `cash`, `upi` or `credit` when a day question asks for one thing; None for the whole day."""
+    words = set(n.roman) | set(n.tokens)
+    for focus in ("sold", "cash", "upi", "credit"):
+        if words & _FOCUS[focus]:
+            return focus
+    return None
+
+
+# ---------------------------------------------------------------------------
 # Checks 4 to 9
 # ---------------------------------------------------------------------------
 

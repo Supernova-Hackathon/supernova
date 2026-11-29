@@ -283,11 +283,42 @@ T: dict[str, dict[str, str]] = {
         "hi": "{product} {left} बचा है.",
         "en": "{left} of {product} left.",
     },
+    # B4.1: "Aaje ₹3,200 cash, ₹1,100 UPI, ₹3,700 udhaar aapyu, 12 entry."
     "answer.day": {
-        "gu-Latn": "Aaje cash {cash}, UPI {upi}, udhaar aapyu {given}, udhaar aavyu {collected}, {count} entry.",
-        "gu-Gujr": "આજે રોકડા {cash}, UPI {upi}, ઉધાર આપ્યું {given}, ઉધાર આવ્યું {collected}, {count} એન્ટ્રી.",
-        "hi": "आज नकद {cash}, UPI {upi}, उधार दिया {given}, उधार आया {collected}, {count} एंट्री.",
-        "en": "Today cash {cash}, UPI {upi}, credit given {given}, collected {collected}, {count} entries.",
+        "gu-Latn": "Aaje {cash} cash, {upi} UPI, {given} udhaar aapyu, {count} entry.",
+        "gu-Gujr": "આજે {cash} રોકડા, {upi} UPI, {given} ઉધાર આપ્યું, {count} એન્ટ્રી.",
+        "hi": "आज {cash} नकद, {upi} UPI, {given} उधार दिया, {count} एंट्री.",
+        "en": "Today {cash} cash, {upi} UPI, {given} given on credit, {count} entries.",
+    },
+    "answer.day_cash": {
+        "gu-Latn": "Aaje {cash} cash aavya.",
+        "gu-Gujr": "આજે {cash} રોકડા આવ્યા.",
+        "hi": "आज {cash} नकद आए.",
+        "en": "Today {cash} came in cash.",
+    },
+    "answer.day_upi": {
+        "gu-Latn": "Aaje {upi} UPI ma aavya.",
+        "gu-Gujr": "આજે {upi} UPI માં આવ્યા.",
+        "hi": "आज {upi} UPI में आए.",
+        "en": "Today {upi} came by UPI.",
+    },
+    "answer.day_credit": {
+        "gu-Latn": "Aaje {given} udhaar aapyu, {collected} udhaar paachu aavyu.",
+        "gu-Gujr": "આજે {given} ઉધાર આપ્યું, {collected} ઉધાર પાછું આવ્યું.",
+        "hi": "आज {given} उधार दिया, {collected} उधार वापस आया.",
+        "en": "Today {given} given on credit, {collected} collected.",
+    },
+    "answer.sold": {
+        "gu-Latn": "Aaje vechayu: {items}.",
+        "gu-Gujr": "આજે વેચાયું: {items}.",
+        "hi": "आज बिका: {items}.",
+        "en": "Sold today: {items}.",
+    },
+    "answer.sold_none": {
+        "gu-Latn": "Aaje haji kai vechayu nathi.",
+        "gu-Gujr": "આજે હજી કંઈ વેચાયું નથી.",
+        "hi": "आज अभी कुछ नहीं बिका.",
+        "en": "Nothing sold today yet.",
     },
     "cancelled": {
         "gu-Latn": "Thik chhe, entry cancel kari.",
@@ -434,6 +465,41 @@ def ask(field: str, language: str | None, *, customer: str | None = None, produc
 def choose(names: Iterable[str], language: str | None) -> str:
     lang = form(language)
     return say("choose", lang, options=_OR[lang].join(address(n, lang) for n in names))
+
+
+_BASE_WORD = {
+    "g": {"gu-Latn": "gram", "gu-Gujr": "ગ્રામ", "hi": "ग्राम", "en": "g"},
+    "ml": {"gu-Latn": "ml", "gu-Gujr": "ml", "hi": "ml", "en": "ml"},
+    "piece": {"gu-Latn": "nang", "gu-Gujr": "નંગ", "hi": "पीस", "en": "pieces"},
+}
+
+
+def stock_qty(base: int, unit: str, per_unit: int | None, base_unit: str, language: str | None) -> str:
+    """Base units in the sale unit when exact ("2 peti"), else in the base unit ("2500 gram")."""
+    lang = form(language)
+    if per_unit and base % per_unit == 0:
+        return qty_unit(base // per_unit, unit, lang)
+    return f"{base} {_BASE_WORD.get(base_unit, {}).get(lang, base_unit)}"
+
+
+def day_answer(summary, language: str | None, focus: str | None = None) -> str:
+    """The spoken day summary (B4.1). `summary`: Person A's DaySummary. `focus`: cash | upi | credit."""
+    lang = form(language)
+    values = {
+        "cash": money(summary.cash_paise), "upi": money(summary.upi_paise),
+        "given": money(summary.credit_given_paise), "collected": money(summary.credit_collected_paise),
+        "count": summary.txn_count,
+    }
+    key = {"cash": "answer.day_cash", "upi": "answer.day_upi", "credit": "answer.day_credit"}.get(focus or "", "answer.day")
+    return say(key, lang, **values)
+
+
+def sold_answer(rows: list[tuple[str, str]], language: str | None) -> str:
+    """rows: (product id, quantity text) of each product sold today."""
+    lang = form(language)
+    if not rows:
+        return say("answer.sold_none", lang)
+    return say("answer.sold", lang, items=", ".join(f"{qty} {product_word(pid, lang)}" for pid, qty in rows))
 
 
 def balance_answer(name: str, balance_paise: int, language: str | None, aliases: Iterable[str] = ()) -> str:

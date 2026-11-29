@@ -81,7 +81,7 @@ def turn(body: TurnRequest) -> TurnResponse:
     if extraction.intent is None:
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
     if extraction.intent in QUERY_INTENTS:
-        return _answer(extraction, lang)
+        return _answer(extraction, lang, dialog.query_focus(n))
 
     built = draft_builder.build(
         extraction, body.text, body.stt_provider, draft_id=draft.draft_id if draft else None
@@ -369,16 +369,17 @@ def _typed(field: str, value: int | str) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _answer(extraction: ExtractionResult, lang: str) -> TurnResponse:
+def _answer(extraction: ExtractionResult, lang: str, focus: str | None = None) -> TurnResponse:
+    """B4.1: read Person A's numbers, never write; say them; return them for the card."""
+    goods_sold = focus == "sold" and (extraction.intent == "query_day" or not extraction.items)
+    if goods_sold:
+        return _sold_today(lang)
+
     if extraction.intent == "query_day":
-        day = totals.get_day_totals()
-        say = replies.say(
-            "answer.day", lang,
-            cash=replies.money(day.cash_paise), upi=replies.money(day.upi_paise),
-            given=replies.money(day.credit_given_paise), collected=replies.money(day.credit_collected_paise),
-            count=day.txn_count,
-        )
-        return TurnResponse(action="answer", language=lang, say=say, answer={"kind": "day", **day.model_dump()})
+        day = totals.get_day_summary()
+        say = replies.day_answer(day, lang, focus)
+        return TurnResponse(action="answer", language=lang, say=say,
+                            answer={"kind": "day", "focus": focus, **day.model_dump()})
 
     if extraction.intent == "query_stock":
         rows, parts = [], []
@@ -396,7 +397,28 @@ def _answer(extraction: ExtractionResult, lang: str) -> TurnResponse:
             return TurnResponse(action="ask", language=lang, ask_field="items", say=replies.ask("items", lang))
         return TurnResponse(action="answer", language=lang, say=" ".join(parts), answer={"kind": "stock", "products": rows})
 
-    # query_balance
+    return _balance(extraction, lang)
+
+
+def _sold_today(lang: str) -> TurnResponse:
+    """ "Aaje ketlo maal vechayo?" — the goods sold today, from the day summary's stock changes."""
+    day = totals.get_day_summary()
+    rows, spoken = [], []
+    for change in day.stock_changes:
+        if change.sold_base <= 0:
+            continue
+        product = repo.get_product(change.product_id)
+        unit = product.unit if product else change.base_unit
+        per = product.pack_units.get(unit) if product else None
+        qty = replies.stock_qty(change.sold_base, unit, per, change.base_unit, lang)
+        spoken.append((change.product_id, qty))
+        rows.append({"product_id": change.product_id, "name": change.name, "sold_base": change.sold_base,
+                     "base_unit": change.base_unit, "qty_text": qty})
+    return TurnResponse(action="answer", language=lang, say=replies.sold_answer(spoken, lang),
+                        answer={"kind": "sold", "date": day.date, "products": rows})
+
+
+def _balance(extraction: ExtractionResult, lang: str) -> TurnResponse:
     customer = extraction.customer
     if customer is None:
         return TurnResponse(action="ask", language=lang, ask_field="customer", say=replies.ask("customer", lang))
