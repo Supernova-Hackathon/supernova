@@ -1,0 +1,43 @@
+# Hands-Free Khata. One command: docker compose up --build
+# Every variable is optional. Compose reads a local .env file for ${VAR} values if one exists.
+services:
+  dynamodb:
+    image: amazon/dynamodb-local:3.3.2
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "./data"]
+    working_dir: /home/dynamodblocal
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+    restart: unless-stopped
+    # No ports: DynamoDB Local is internal only.
+
+  backend:
+    build: ./backend
+    environment:
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_TRANSCRIPTION_MODEL: ${OPENAI_TRANSCRIPTION_MODEL:-}
+      OPENAI_LLM_MODEL: ${OPENAI_LLM_MODEL:-}
+      STT_CHAIN: ${STT_CHAIN:-}
+      LLM_CHAIN: ${LLM_CHAIN:-}
+      TTS_CHAIN: ${TTS_CHAIN:-}
+      DYNAMODB_ENDPOINT: ${DYNAMODB_ENDPOINT:-http://dynamodb:8000}
+      TABLE_NAME: ${TABLE_NAME:-khata}
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-dummy}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-dummy}
+      SHOP_TIMEZONE: ${SHOP_TIMEZONE:-Asia/Kolkata}
+    depends_on:
+      - dynamodb
+    restart: unless-stopped
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    ports:
+      - "${PORT:-8080}:8080"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  dynamodb-data:

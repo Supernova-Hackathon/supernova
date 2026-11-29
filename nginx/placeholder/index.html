@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="gu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hands-Free Khata</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 0; padding: 24px 16px; background: #fafaf7; color: #222; }
+    main { max-width: 480px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin: 0 0 8px; }
+    pre { background: #fff; border: 1px solid #ddd; padding: 12px; overflow-x: auto; font-size: 0.85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Hands-Free Khata</h1>
+    <p>The backend runs. The React application (frontend/) is not built yet, so nginx shows this page.</p>
+    <p><a href="/api/health">/api/health</a> · <a href="/api/status">/api/status</a> ·
+       <a href="/api/customers">/api/customers</a> · <a href="/api/products">/api/products</a></p>
+    <pre id="status">Loading /api/status …</pre>
+  </main>
+  <script>
+    fetch('/api/status').then(r => r.json())
+      .then(j => { document.getElementById('status').textContent = JSON.stringify(j, null, 2); })
+      .catch(() => { document.getElementById('status').textContent = 'Backend not reachable yet. Refresh in a few seconds.'; });
+  </script>
+</body>
+</html>

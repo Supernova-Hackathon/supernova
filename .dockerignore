@@ -1,0 +1,8 @@
+# Build context of nginx/Dockerfile is the repo root. Send only frontend/ and nginx/.
+.git
+.env
+backend
+docs
+reference
+**/node_modules
+**/dist
