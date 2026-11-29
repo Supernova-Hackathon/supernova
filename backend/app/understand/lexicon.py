@@ -106,3 +106,84 @@ def aliases(kind: str) -> dict[str, list[str]]:
         if entry.kind == kind:
             out.setdefault(entry.id, []).append(k)
     return out
+
+
+# ---------------------------------------------------------------------------
+# Global intents (task B2.6) — checked before the parser runs (PLAN.md section 6.3, check 2)
+#
+# Kept out of TABLE on purpose: "na" is also a Gujarati case ending and "save" a plain word, so these
+# words only count when they make up the whole utterance.
+# ---------------------------------------------------------------------------
+
+GLOBALS: dict[str, tuple[str, ...]] = {
+    "undo_last": (
+        "chhelli entry cancel karo", "chhelli entry cancel", "chhelli entry radd karo", "chhelli entry kadhi nakho",
+        "last entry cancel", "last entry cancel karo", "undo", "undo karo", "undo last",
+        "pichhli entry cancel karo", "pichhli entry cancel",
+        "છેલ્લી એન્ટ્રી કેન્સલ કરો", "છેલ્લી એન્ટ્રી કેન્સલ", "पिछली एंट्री कैंसल करो", "पिछली एंट्री कैंसल",
+    ),
+    "confirm": (
+        "haan", "ha", "haa", "han", "haanji", "hanji", "ji haan", "yes", "yeah", "yes save", "ok", "okay",
+        "sahi", "sahi chhe", "barabar", "barabar chhe", "save", "save karo", "save kar", "thik", "thik chhe",
+        "theek", "theek hai", "sahi hai", "done",
+        "હા", "હાં", "હા સાચું", "સાચું", "સાચું છે", "બરાબર", "બરાબર છે", "સેવ કરો", "સેવ",
+        "हाँ", "हां", "हा", "जी हाँ", "सही", "सही है", "ठीक है", "सेव करो", "सेव",
+    ),
+    "reject": (
+        "na", "naa", "nahi", "nai", "nahin", "no", "nope", "galat", "khotu", "barabar nathi", "sahi nathi",
+        "ના", "નહીં", "ખોટું", "बराबर नहीं", "नहीं", "ना", "गलत",
+    ),
+    "repeat": (
+        "farithi bolo", "farithi", "fari bolo", "repeat", "again", "say again", "phir se", "fir se",
+        "phir se bolo", "fir se bolo", "dobara", "dobara bolo",
+        "ફરીથી બોલો", "ફરીથી", "फिर से", "फिर से बोलो", "दोबारा", "दोबारा बोलो",
+    ),
+    "cancel": (
+        "rehva do", "rehvado", "rehva de", "cancel", "cancel karo", "jaane do", "jane do", "rehne do", "chhodo",
+        "chhod do", "રહેવા દો", "કેન્સલ", "કેન્સલ કરો", "रहने दो", "छोड़ो", "छोड़ दो", "कैंसल", "कैंसल करो",
+    ),
+}
+
+# Polite words that may sit around a global intent: "haan ji", "please save", "ok bhai".
+GLOBAL_FILLERS = frozenset({"ji", "please", "plz", "bhai", "bas", "to", "toh", "chalo", "જી", "जी"})
+
+
+def _build_globals() -> tuple[dict[str, str], int]:
+    table: dict[str, str] = {}
+    for intent, phrases in GLOBALS.items():
+        for phrase in phrases:
+            k = key(phrase)
+            if k in table and table[k] != intent:
+                raise ValueError(f"global phrase {phrase!r} is both {table[k]} and {intent}")
+            table[k] = intent
+    return table, max(len(k.split()) for k in table)
+
+
+GLOBAL_TABLE, _GLOBAL_MAX = _build_globals()
+
+
+def global_intent(tokens: list[str]) -> str | None:
+    """`confirm`, `reject`, `repeat`, `cancel` or `undo_last` when the whole utterance is one of them.
+
+    `tokens` are normalized tokens. A sentence with any other word ("na, 850 hata") returns None:
+    that is a correction or a new entry, and the parser reads it.
+    """
+    found: set[str] = set()
+    i = 0
+    while i < len(tokens):
+        if tokens[i] in GLOBAL_FILLERS:
+            i += 1
+            continue
+        for size in range(min(_GLOBAL_MAX, len(tokens) - i), 0, -1):
+            intent = GLOBAL_TABLE.get(" ".join(tokens[i : i + size]))
+            if intent:
+                found.add(intent)
+                i += size
+                break
+        else:
+            return None
+    if len(found) == 1:
+        return found.pop()
+    if found and found <= {"reject", "cancel"}:
+        return "cancel"  # "na, rehva do"
+    return None
