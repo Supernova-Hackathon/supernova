@@ -1,15 +1,35 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, turn } from '../api/client'
+import { commit, editDraft, getStatus, transcribe, turn } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { CommitResult, Draft, TurnResponse } from '../api/types'
+import type { CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
 import MicButton, { type MicState } from '../components/MicButton'
 import Page from '../components/Page'
 import Transcript from '../components/Transcript'
-import { qtyFromBase, rupees } from '../format'
+import { paiseFromInput, qtyFromBase, rupees } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
+import { useStatus } from '../hooks/useStatus'
+import { STT_LABEL } from '../labels'
+import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 export type Lang = 'gu' | 'hi' | 'en'
+
+/** The chip language as BCP 47, for /api/transcribe. */
+const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
+
+/** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
+/** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
+const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
+
+/** A short language code that can go into a `lang` attribute, or undefined. */
+const langAttr = (code: string | null | undefined) => (code && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) ? code : undefined)
+
+const MIC_MESSAGE = {
+  denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
+  no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
+  unsupported: 'Voice aa browser ma nathi. Lakhi ne mokalo.',
+  failed: 'Mic chalu na thayo. Lakhi ne mokalo.',
+} as const
 
 const LANGS: { id: Lang; label: string }[] = [
   { id: 'gu', label: 'ગુજરાતી' },
@@ -29,7 +49,10 @@ export default function Bolo() {
   const [lang, setLang] = useState<Lang>('gu')
   const [mic, setMic] = useState<MicState>('idle')
   const [text, setText] = useState('')
-  const [transcript, setTranscript] = useState({ text: '', source: '' })
+  const [transcript, setTranscript] = useState<{ text: string; source: SttProvider | null; lang?: string }>({
+    text: '',
+    source: null,
+  })
   const [draft, setDraft] = useState<Draft | null>(null)
   const [sending, setSending] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -37,6 +60,11 @@ export default function Bolo() {
   const savingRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { byId: products, reload: reloadProducts } = useProducts()
+  const { status } = useStatus()
+  const session = useRef<RecordingSession | null>(null)
+
+  // Release the mic if the page closes while it records.
+  useEffect(() => () => session.current?.cancel(), [])
 
   // Dev only: ?fixture=1 shows fixture #1 (PLAN.md section 6.2) on the card. Not in the production build.
   // Add &draft_id=<id> to use a draft that is stored in DynamoDB, so Confirm and Save does a real commit.
@@ -50,8 +78,91 @@ export default function Bolo() {
     }
   }, [])
 
-  // C3.1 replaces this toggle with the recorder.
-  const onMic = () => setMic((m) => (m === 'idle' ? 'listening' : 'idle'))
+  /** No server speech: focus the text box. C4.1 adds browser speech here. */
+  const useTextBox = (message?: string) => {
+    if (message) setNotice({ kind: 'error', text: message })
+    inputRef.current?.focus()
+  }
+
+  /** Mic tap (C3.1). First tap records; second tap stops and sends the audio to /api/transcribe. */
+  const onMic = async () => {
+    if (mic === 'thinking') return
+    if (mic === 'listening') {
+      void finishRecording()
+      return
+    }
+    // No way to take voice at all in this browser.
+    if (!canRecord() && !hasSpeechApi()) {
+      useTextBox(MIC_MESSAGE.unsupported)
+      return
+    }
+    // A tap before /api/status has loaded reads it now, so an early tap still records.
+    const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
+    if (stt !== 'openai' || !canRecord()) {
+      useTextBox()
+      return
+    }
+    try {
+      session.current = await startRecording(() => void finishRecording())
+      setNotice(null)
+      setMic('listening')
+    } catch (err) {
+      useTextBox(MIC_MESSAGE[err instanceof MicError ? err.kind : 'failed'])
+    }
+  }
+
+  const finishRecording = async () => {
+    const s = session.current
+    if (!s) return
+    session.current = null
+    setMic('thinking')
+    setNotice({ kind: 'info', text: 'Samjhi rahyo chhu...' })
+    try {
+      const rec = await s.stop()
+      const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
+      if (res.use_browser && (res.reason === 'key_not_set' || !res.reason)) {
+        // No server speech. C4.1 starts browser speech here.
+        setNotice(null)
+        useTextBox()
+        return
+      }
+      if (res.use_browser || !res.text?.trim()) {
+        // timeout, provider_error or an empty transcript
+        setNotice({ kind: 'error', text: NOT_HEARD })
+        return
+      }
+      setTranscript({ text: res.text, source: 'openai', lang: langAttr(res.language) ?? SPEECH_LANG[lang] })
+      await sendTurn({
+        text: res.text,
+        language_hint: lang,
+        source: 'voice',
+        stt_provider: 'openai',
+        stt_confidence: res.confidence ?? null,
+        low_confidence_tokens: res.low_confidence_tokens,
+      })
+    } catch {
+      // A network error or a refused upload (audio_too_large). The mic is ready for the next tap.
+      setNotice({ kind: 'error', text: NOT_HEARD })
+    } finally {
+      setMic('idle')
+    }
+  }
+
+  /**
+   * One turn. The open draft goes with it, so "haan" or "na, 850 hata" act on it (B2.6, B3.2).
+   * A turn only makes or changes a draft. Only Confirm and Save (or a spoken "haan") saves:
+   * a transcript is never sent to /api/commit (C3.4).
+   */
+  const sendTurn = async (req: Omit<TurnRequest, 'draft_id'>, withDraft = true) => {
+    setSending(true)
+    try {
+      showTurn(await turn({ ...req, draft_id: withDraft ? (draft?.draft_id ?? null) : null }))
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
 
   /** Show the answer of POST /api/turn. Person B decides the action; the page only follows it. */
   const showTurn = (res: TurnResponse) => {
@@ -83,25 +194,15 @@ export default function Bolo() {
     e.preventDefault()
     const typed = text.trim()
     if (!typed || sending) return
-    setTranscript({ text: typed, source: 'Typed' })
+    setTranscript({ text: typed, source: 'typed' })
     setText('')
-    setSending(true)
-    try {
-      // The open draft goes with the turn, so "haan" or "na, 850 hata" act on it (B2.6, B3.2).
-      showTurn(
-        await turn({
-          text: typed,
-          language_hint: lang,
-          source: 'typed',
-          stt_provider: 'typed',
-          draft_id: draft?.draft_id ?? null,
-        }),
-      )
-    } catch (err) {
-      setNotice({ kind: 'error', text: messageFor(err) })
-    } finally {
-      setSending(false)
-    }
+    await sendTurn({ text: typed, language_hint: lang, source: 'typed', stt_provider: 'typed' })
+  }
+
+  /** A changed transcript is a new sentence: it gives a new card (C3.4). */
+  const onResend = async (changed: string) => {
+    setTranscript({ text: changed, source: 'typed' })
+    await sendTurn({ text: changed, language_hint: lang, source: 'typed', stt_provider: 'typed' }, false)
   }
 
   /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
@@ -122,7 +223,39 @@ export default function Bolo() {
     }
   }
 
-  /** Edit: put the original text in the text box to change and send again. Tap-to-edit is C3.3. */
+  /**
+   * Tap-to-edit (C3.3): send one field and the value as typed to POST /api/drafts/{id}/edit.
+   * The server reads the value and builds the card again; the shopkeeper confirms again.
+   */
+  const onFieldEdit = async (field: string, typed: string) => {
+    if (!draft || sending) return
+    // The route takes paise for an amount and a whole count for a quantity (B3.2).
+    let value: number | string = typed
+    if (field === 'payment.amount_paise') {
+      const paise = paiseFromInput(typed)
+      if (paise === null) {
+        setNotice({ kind: 'error', text: 'Aa rakam samjayi nahi. Fakt aankda lakho, jem ke 850.' })
+        return
+      }
+      value = paise
+    } else if (field.endsWith('.qty')) {
+      if (!/^\d+$/.test(typed)) {
+        setNotice({ kind: 'error', text: 'Fakt aakho aankdo lakho, jem ke 2.' })
+        return
+      }
+      value = Number(typed)
+    }
+    setSending(true)
+    try {
+      showTurn(await editDraft(draft.draft_id, { field, value }))
+    } catch (err) {
+      setNotice({ kind: 'error', text: messageFor(err) })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  /** Edit: put the original text in the text box to change and send again. Tap a chip for one field. */
   const onEdit = () => {
     if (!draft) return
     setText(draft.raw_text)
@@ -142,10 +275,24 @@ export default function Bolo() {
         </p>
       )}
 
-      {draft ? (
-        <ConfirmCard draft={draft} products={products} onSave={onSave} onEdit={onEdit} saving={saving} />
-      ) : (
-        <Transcript text={transcript.text} source={transcript.source} />
+      {/* The original text, as typed or as heard, above the card. */}
+      <Transcript
+        text={transcript.text || draft?.raw_text || ''}
+        source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
+        lang={transcript.lang}
+        onResend={onResend}
+        busy={sending || saving}
+      />
+      {draft && (
+        <ConfirmCard
+          draft={draft}
+          products={products}
+          onSave={onSave}
+          onEdit={onEdit}
+          saving={saving}
+          onFieldEdit={onFieldEdit}
+          editing={sending}
+        />
       )}
 
       <div className="flex justify-center py-4">

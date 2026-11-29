@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { getStatus, isAbort } from '../api/client'
 import type { StatusResponse } from '../api/types'
+import { useStatus } from '../hooks/useStatus'
 
 // Friendly names for each provider (C1.5).
 const NAMES: Record<string, string> = {
@@ -29,18 +28,7 @@ function rows(s: StatusResponse): Row[] {
 
 /** Shows which provider serves each capability. Never shows a key value; the API never sends one. */
 export default function SetupStatus() {
-  const [status, setStatus] = useState<StatusResponse | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    const ctrl = new AbortController()
-    getStatus({ signal: ctrl.signal })
-      .then(setStatus)
-      .catch((e: unknown) => {
-        if (!isAbort(e)) setFailed(true)
-      })
-    return () => ctrl.abort()
-  }, [])
+  const { status, failed } = useStatus()
 
   return (
     <section aria-labelledby="setup-status" className="rounded-xl border border-stone-200 bg-white p-4">
