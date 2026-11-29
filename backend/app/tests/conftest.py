@@ -8,12 +8,16 @@ from app.ledger import repo
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    """Run each test with no OpenAI key and no .env values."""
+    """Run each test with no OpenAI key, no .env values and no remembered provider failures."""
+    from app.providers import router
+
     for name in ("OPENAI_API_KEY", "OPENAI_TRANSCRIPTION_MODEL", "OPENAI_LLM_MODEL", "STT_CHAIN", "LLM_CHAIN", "TTS_CHAIN"):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
+    router.reset_health()
     yield
     get_settings.cache_clear()
+    router.reset_health()
 
 
 @pytest.fixture
