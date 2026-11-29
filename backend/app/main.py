@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import customers, products, system
+from app.api.routes import customers, products, system, transactions
 from app.contracts.errors import KhataError
 from app.ledger import seed
 
@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Hands-Free Khata", lifespan=lifespan)
 
-for module in (system, customers, products):
+for module in (system, customers, products, transactions):
     app.include_router(module.router, prefix="/api")
 
 
