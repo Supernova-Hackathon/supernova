@@ -26,6 +26,26 @@ def db():
 
 
 @pytest.fixture
+def seeded(db):
+    """The table with the demo shop seed."""
+    from app.ledger import seed
+
+    seed.ensure_ready()
+    yield
+
+
+@pytest.fixture
+def hero_draft():
+    """Fixture #1 of PLAN.md section 6.2 as a Draft. Each call gets a fresh copy."""
+    from pathlib import Path
+
+    from app.contracts.models import Draft
+
+    path = Path(__file__).resolve().parents[1] / "fixtures" / "hero_draft.json"
+    return Draft.model_validate_json(path.read_text(encoding="utf-8"))
+
+
+@pytest.fixture
 def client(db):
     from fastapi.testclient import TestClient
 

@@ -11,8 +11,10 @@ from typing import Any
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 
 from app.config import SHOP_ID, get_settings
+from app.contracts.errors import NotFoundError
 from app.contracts.models import Customer, Draft, Entry, EntryItem, Product
 
 DRAFT_TTL_S = 15 * 60
@@ -72,6 +74,14 @@ def txn_sk(ts_iso: str, entry_id: str) -> str:
 
 def draft_sk(draft_id: str) -> str:
     return f"DRAFT#{draft_id}"
+
+
+def day_sk(date: str) -> str:
+    return f"DAY#{date}"
+
+
+def dedup_sk(digest: str) -> str:
+    return f"DEDUP#{digest}"
 
 
 PROFILE_SK = "PROFILE"
@@ -264,26 +274,125 @@ def list_customer_entries(customer_id: str, limit: int = 100) -> list[Entry]:
 # ---------------------------------------------------------------------------
 
 
+def _draft_product_ids(draft: Draft) -> list[str]:
+    return sorted({line.product_id for line in draft.lines if line.product_id})
+
+
+def _current_versions(draft: Draft, keep: dict | None = None) -> dict:
+    """The versions the commit checks. Entries in `keep` stay as they are (the first snapshot wins)."""
+    keep = keep or {}
+    snapshot: dict = {"productVersions": dict(keep.get("productVersions", {}))}
+    if "customerVersion" in keep:
+        snapshot["customerVersion"] = keep["customerVersion"]
+    elif draft.customer is not None:
+        customer = get_customer(draft.customer.id)
+        if customer is not None:
+            snapshot["customerVersion"] = customer.version
+    for product_id in _draft_product_ids(draft):
+        if product_id not in snapshot["productVersions"]:
+            product = get_product(product_id)
+            if product is not None:
+                snapshot["productVersions"][product_id] = product.version
+    return snapshot
+
+
+def _draft_item(draft: Draft, raw_text: str | None, stt_provider: str | None, snapshot: dict) -> dict:
+    now = int(time.time())
+    item = {
+        "PK": pk(),
+        "SK": draft_sk(draft.draft_id),
+        "draftJson": draft.model_dump_json(),
+        "rawText": raw_text if raw_text is not None else draft.raw_text,
+        "sttProvider": stt_provider or draft.stt_provider,
+        "productVersions": snapshot["productVersions"],
+        "updatedAt": now,
+        "ttl": now + DRAFT_TTL_S,
+    }
+    if "customerVersion" in snapshot:
+        item["customerVersion"] = snapshot["customerVersion"]
+    return item
+
+
 def put_draft(draft: Draft, raw_text: str | None = None, stt_provider: str | None = None) -> None:
-    """Store a draft for 15 minutes. The draft JSON is a string, so no float reaches DynamoDB."""
-    table().put_item(
-        Item={
-            "PK": pk(),
-            "SK": draft_sk(draft.draft_id),
-            "draftJson": draft.model_dump_json(),
-            "rawText": raw_text if raw_text is not None else draft.raw_text,
-            "sttProvider": stt_provider or draft.stt_provider,
-            "ttl": int(time.time()) + DRAFT_TTL_S,
-        }
-    )
+    """Store a draft for 15 minutes. The draft JSON is a string, so no float reaches DynamoDB.
+
+    The item also keeps the versions of the customer and the products at this moment. The commit
+    refuses if one of them changed after the draft (no lost update).
+    """
+    table().put_item(Item=_draft_item(draft, raw_text, stt_provider, _current_versions(draft)))
 
 
-def get_draft(draft_id: str) -> Draft | None:
-    """Return the draft, or None if it does not exist or is expired.
+def update_draft(draft: Draft) -> None:
+    """Store a changed draft under the same id with a new 15-minute `ttl`.
+
+    The first version snapshot stays. A product that the change adds gets its current version.
+    """
+    item = _get_draft_item(draft.draft_id)
+    if item is None:
+        put_draft(draft)
+        return
+    snapshot = _current_versions(draft, keep=item)
+    table().put_item(Item=_draft_item(draft, item.get("rawText"), item.get("sttProvider"), snapshot))
+
+
+def _get_draft_item(draft_id: str) -> dict | None:
+    """The raw draft item, or None if it does not exist or is expired.
 
     DynamoDB Local does not delete TTL items, so this function checks `ttl`.
     """
-    item = table().get_item(Key={"PK": pk(), "SK": draft_sk(draft_id)}).get("Item")
+    item = table().get_item(Key={"PK": pk(), "SK": draft_sk(draft_id)}, ConsistentRead=True).get("Item")
     if not item or _int(item["ttl"]) < int(time.time()):
         return None
-    return Draft.model_validate_json(item["draftJson"])
+    return item
+
+
+def get_draft(draft_id: str) -> Draft | None:
+    """Return the draft, or None if it does not exist or is expired."""
+    item = _get_draft_item(draft_id)
+    return Draft.model_validate_json(item["draftJson"]) if item else None
+
+
+def get_draft_snapshot(draft_id: str) -> dict | None:
+    """The versions stored with the draft: {"customerVersion": int?, "productVersions": {id: int}}."""
+    item = _get_draft_item(draft_id)
+    if item is None:
+        return None
+    snapshot: dict = {"productVersions": {k: _int(v) for k, v in item.get("productVersions", {}).items()}}
+    if "customerVersion" in item:
+        snapshot["customerVersion"] = _int(item["customerVersion"])
+    return snapshot
+
+
+def delete_draft(draft_id: str) -> None:
+    table().delete_item(Key={"PK": pk(), "SK": draft_sk(draft_id)})
+
+
+# ---------------------------------------------------------------------------
+# Products
+# ---------------------------------------------------------------------------
+
+
+def save_pack_size(product_id: str, unit: str, base_units: int) -> Product:
+    """Store how many base units (g, ml, pieces) one `unit` of a product holds, e.g. 1 bori = 25000 g.
+
+    The version does not change: a pack size changes no stock and no balance.
+    """
+    if isinstance(base_units, bool) or not isinstance(base_units, int) or base_units <= 0:
+        raise ValueError("base_units must be a positive integer")
+    unit = unit.strip().lower()
+    if not unit:
+        raise ValueError("unit must not be empty")
+    try:
+        res = table().update_item(
+            Key={"PK": pk(), "SK": prod_sk(product_id)},
+            UpdateExpression="SET packUnits.#u = :b",
+            ConditionExpression="attribute_exists(PK)",
+            ExpressionAttributeNames={"#u": unit},
+            ExpressionAttributeValues={":b": base_units},
+            ReturnValues="ALL_NEW",
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise NotFoundError(f"Product {product_id} not found") from exc
+        raise
+    return item_to_product(res["Attributes"])
