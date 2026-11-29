@@ -69,6 +69,15 @@ export function pickVoice(
   return { lang: wanted[wanted.length - 1] }
 }
 
+/**
+ * Gujarati script → Devanagari, letter for letter, for a Hindi voice. The two Unicode blocks are parallel
+ * (U+0A80 and U+0900, 0x180 apart), so "રમેશભાઈ" becomes "रमेशभाई", which a hi-IN voice can read.
+ * A Hindi voice cannot read Gujarati letters, and many devices have no gu-IN voice.
+ */
+export function gujaratiToDevanagari(text: string): string {
+  return text.replace(/[\u0A80-\u0AFF]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x180))
+}
+
 /** Speak one reply. Stops any reply still speaking. Does nothing when muted or not supported. */
 export async function speak(text: string, language: string | null | undefined): Promise<void> {
   if (!text || muted || !canSpeak()) return
@@ -80,6 +89,7 @@ export async function speak(text: string, language: string | null | undefined): 
   const { voice, lang } = pickVoice(voices, language)
   if (voice) u.voice = voice
   u.lang = lang
+  if (!norm(lang).startsWith('gu')) u.text = gujaratiToDevanagari(text)
   u.rate = 0.95
   window.speechSynthesis.speak(u)
 }
