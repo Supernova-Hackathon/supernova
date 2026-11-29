@@ -18,6 +18,7 @@ romanized reading of every token for fuzzy matching and logs.
 from __future__ import annotations
 
 import re
+from collections import Counter
 import unicodedata
 from dataclasses import dataclass, field
 
@@ -40,16 +41,34 @@ def _in(ch: str, block: tuple[int, int]) -> bool:
     return block[0] <= ord(ch) <= block[1]
 
 
+def _word_script(word: str) -> str | None:
+    gu = sum(1 for c in word if _in(c, GUJARATI))
+    deva = sum(1 for c in word if _in(c, DEVANAGARI))
+    latn = sum(1 for c in word if c.isascii() and c.isalpha())
+    if not (gu or deva or latn):
+        return None  # a number, a mark: not a content word
+    return max((("gu", gu), ("deva", deva), ("latn", latn)), key=lambda kv: kv[1])[0]
+
+
 def detect_script(text: str) -> str:
-    """Return `gu`, `deva` or `latn` — the script with the most letters."""
-    gu = sum(1 for c in text if _in(c, GUJARATI))
-    deva = sum(1 for c in text if _in(c, DEVANAGARI))
-    latn = sum(1 for c in text if c.isascii() and c.isalpha())
-    if gu and gu >= deva and gu >= latn:
-        return "gu"
-    if deva and deva >= latn:
-        return "deva"
-    return "latn"
+    """Return `gu`, `deva` or `latn` — the script of most content words (B4.2).
+
+    A mixed transcript like "રમેશભાઈ nu ketlu baaki છે?" has 2 Gujarati words and 3 Latin ones: Latin.
+    Digits do not count. A tie goes to the script with more letters.
+    """
+    words = Counter(s for w in text.split() if (s := _word_script(w)))
+    if not words:
+        return "latn"
+    best = max(words.values())
+    tied = [s for s in ("gu", "deva", "latn") if words.get(s) == best]
+    if len(tied) == 1:
+        return tied[0]
+    letters = {
+        "gu": sum(1 for c in text if _in(c, GUJARATI)),
+        "deva": sum(1 for c in text if _in(c, DEVANAGARI)),
+        "latn": sum(1 for c in text if c.isascii() and c.isalpha()),
+    }
+    return max(tied, key=lambda s: letters[s])
 
 
 # --- romanization variants -----------------------------------------------------------------------
@@ -167,7 +186,7 @@ def romanize(token: str) -> str:
 _GU_WORDS = frozenset(
     "chhe nu ne no ni na aapya aapyu lidhu lidha ketlu ketla baaki jama ma maa karavya aavya "
     "malya vechyu vechya hisaab bataavo aaj aaje ane rupiya bachyu thayu kidhu sahi hata chhelli farithi "
-    "rehva".split()
+    "rehva aapu aapun devu joie joiye".split()
 )
 _HI_WORDS = frozenset(
     "hai hain ka ko ki ke diya diye diyaa kitna kitni mein se aaya aaye becha bataao bata kar "

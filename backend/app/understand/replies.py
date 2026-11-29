@@ -211,11 +211,12 @@ T: dict[str, dict[str, str]] = {
         "hi": "सही है?",
         "en": "Is that right?",
     },
+    # B4.3: "Stock ma 1 j peti chhe. Chhata save karu?"
     "confirm.low_stock": {
-        "gu-Latn": "Stock ma {left} j chhe. Chhata save karu?",
-        "gu-Gujr": "સ્ટોકમાં {left} જ છે. છતાં સેવ કરું?",
-        "hi": "स्टॉक में {left} ही है. फिर भी सेव करूं?",
-        "en": "Only {left} in stock. Save anyway?",
+        "gu-Latn": "Stock ma {qty} j {unit} chhe. Chhata save karu?",
+        "gu-Gujr": "સ્ટોકમાં {qty} જ {unit} છે. છતાં સેવ કરું?",
+        "hi": "स्टॉक में {qty} ही {unit} है. फिर भी सेव करूं?",
+        "en": "Only {qty} {unit} in stock. Save anyway?",
     },
     "line.payment": {
         "gu-Latn": "{amount}{mode} jama",
@@ -283,11 +284,67 @@ T: dict[str, dict[str, str]] = {
         "hi": "{product} {left} बचा है.",
         "en": "{left} of {product} left.",
     },
+    # B4.1: "Aaje ₹3,200 cash, ₹1,100 UPI, ₹3,700 udhaar aapyu, 12 entry."
     "answer.day": {
-        "gu-Latn": "Aaje cash {cash}, UPI {upi}, udhaar aapyu {given}, udhaar aavyu {collected}, {count} entry.",
-        "gu-Gujr": "આજે રોકડા {cash}, UPI {upi}, ઉધાર આપ્યું {given}, ઉધાર આવ્યું {collected}, {count} એન્ટ્રી.",
-        "hi": "आज नकद {cash}, UPI {upi}, उधार दिया {given}, उधार आया {collected}, {count} एंट्री.",
-        "en": "Today cash {cash}, UPI {upi}, credit given {given}, collected {collected}, {count} entries.",
+        "gu-Latn": "Aaje {cash} cash, {upi} UPI, {given} udhaar aapyu, {count} entry.",
+        "gu-Gujr": "આજે {cash} રોકડા, {upi} UPI, {given} ઉધાર આપ્યું, {count} એન્ટ્રી.",
+        "hi": "आज {cash} नकद, {upi} UPI, {given} उधार दिया, {count} एंट्री.",
+        "en": "Today {cash} cash, {upi} UPI, {given} given on credit, {count} entries.",
+    },
+    "answer.day_cash": {
+        "gu-Latn": "Aaje {cash} cash aavya.",
+        "gu-Gujr": "આજે {cash} રોકડા આવ્યા.",
+        "hi": "आज {cash} नकद आए.",
+        "en": "Today {cash} came in cash.",
+    },
+    "answer.day_upi": {
+        "gu-Latn": "Aaje {upi} UPI ma aavya.",
+        "gu-Gujr": "આજે {upi} UPI માં આવ્યા.",
+        "hi": "आज {upi} UPI में आए.",
+        "en": "Today {upi} came by UPI.",
+    },
+    "answer.day_credit": {
+        "gu-Latn": "Aaje {given} udhaar aapyu, {collected} udhaar paachu aavyu.",
+        "gu-Gujr": "આજે {given} ઉધાર આપ્યું, {collected} ઉધાર પાછું આવ્યું.",
+        "hi": "आज {given} उधार दिया, {collected} उधार वापस आया.",
+        "en": "Today {given} given on credit, {collected} collected.",
+    },
+    "answer.sold": {
+        "gu-Latn": "Aaje vechayu: {items}.",
+        "gu-Gujr": "આજે વેચાયું: {items}.",
+        "hi": "आज बिका: {items}.",
+        "en": "Sold today: {items}.",
+    },
+    "answer.sold_none": {
+        "gu-Latn": "Aaje haji kai vechayu nathi.",
+        "gu-Gujr": "આજે હજી કંઈ વેચાયું નથી.",
+        "hi": "आज अभी कुछ नहीं बिका.",
+        "en": "Nothing sold today yet.",
+    },
+    # B4.4 — facts only, never a recommendation (PLAN.md section 9, rule 7)
+    "advice.refuse": {
+        "gu-Latn": "Aa nirnay tamaro chhe.",
+        "gu-Gujr": "આ નિર્ણય તમારો છે.",
+        "hi": "यह फ़ैसला आपका है.",
+        "en": "That decision is yours.",
+    },
+    "advice.last_payment": {
+        "gu-Latn": "Chhelli payment {when}, {amount}.",
+        "gu-Gujr": "છેલ્લી ચુકવણી {when}, {amount}.",
+        "hi": "पिछला भुगतान {when}, {amount}.",
+        "en": "Last payment {when}, {amount}.",
+    },
+    "advice.no_payment": {
+        "gu-Latn": "Haji koi payment nathi.",
+        "gu-Gujr": "હજી કોઈ ચુકવણી નથી.",
+        "hi": "अभी तक कोई भुगतान नहीं.",
+        "en": "No payment yet.",
+    },
+    "advice.no_customer": {
+        "gu-Latn": "Customer nu naam sathe farithi puchho.",
+        "gu-Gujr": "ગ્રાહકના નામ સાથે ફરીથી પૂછો.",
+        "hi": "ग्राहक के नाम के साथ फिर से पूछिए.",
+        "en": "Please ask again with the customer's name.",
     },
     "cancelled": {
         "gu-Latn": "Thik chhe, entry cancel kari.",
@@ -363,10 +420,10 @@ def say(key: str, language: str | None, **values) -> str:
     return text[:1].upper() + text[1:] if text[:1].isascii() else text
 
 
-def _who_prefix(name: str | None, lang: str) -> str:
+def _who_prefix(name: str | None, lang: str, aliases: Iterable[str] = ()) -> str:
     if not name:
         return ""
-    who = address(name, lang)
+    who = address(name, lang, aliases)
     return {"gu-Latn": f"{who} ne ", "gu-Gujr": f"{who}ને ", "hi": f"{who} को ", "en": f"{who}: "}[lang]
 
 
@@ -383,7 +440,7 @@ def line_text(line: DraftLine, lang: str) -> str:
     return say(f"line.{line.kind}", lang, qty=qty, product=product, amount=amount, mode=_mode(line.mode, lang))
 
 
-def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] = ()) -> str:
+def confirm(draft: Draft, low_stock: tuple[int, str] | None = None, aliases: Iterable[str] = ()) -> str:
     """The read-back of a full draft, e.g. the done test of B2.4:
 
     "Ramesh bhai, ₹450 cash jama, 2 peti tel udhaar, ₹3,700. Baaki ₹4,500 thase. Sahi chhe?"
@@ -392,7 +449,9 @@ def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] =
     parts = [line_text(line, lang) for line in draft.lines]
     head = ", ".join(([address(draft.customer.name, lang, aliases)] if draft.customer else []) + parts)
     if low_stock:
-        tail = say("confirm.low_stock", lang, left=low_stock)
+        qty, unit = low_stock  # the stock before the sale, in the line's unit
+        unit_word = qty_unit(qty, unit, lang).split(" ", 1)[1] if unit else ""
+        tail = say("confirm.low_stock", lang, qty=qty, unit=unit_word)
     elif draft.customer is not None and draft.balance_after_paise is not None:
         if draft.balance_after_paise < 0:
             tail = say("confirm.advance", lang, balance=money(-draft.balance_after_paise))
@@ -405,15 +464,15 @@ def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] =
 
 def ask(field: str, language: str | None, *, customer: str | None = None, product: str | None = None,
         unit: str | None = None, base_unit: str | None = None, amount_paise: int | None = None,
-        alt_paise: int | None = None) -> str:
+        alt_paise: int | None = None, customer_aliases: Iterable[str] = ()) -> str:
     """One question for one field (dialog check 4 and 7)."""
     lang = form(language)
     if field == "customer":
         return say("ask.customer", lang)
     if field == "amount":
-        return say("ask.amount", lang, who=_who_prefix(customer, lang))
+        return say("ask.amount", lang, who=_who_prefix(customer, lang, customer_aliases))
     if field == "items":
-        return say("ask.items", lang, who=_who_prefix(customer, lang))
+        return say("ask.items", lang, who=_who_prefix(customer, lang, customer_aliases))
     if field.startswith("pack_size"):
         base = _BASE.get(base_unit or "", {}).get(lang, base_unit or "")
         unit_word = UNIT_WORDS.get(unit or "", {}).get(lang, unit or "")
@@ -434,6 +493,70 @@ def ask(field: str, language: str | None, *, customer: str | None = None, produc
 def choose(names: Iterable[str], language: str | None) -> str:
     lang = form(language)
     return say("choose", lang, options=_OR[lang].join(address(n, lang) for n in names))
+
+
+_BASE_WORD = {
+    "g": {"gu-Latn": "gram", "gu-Gujr": "ગ્રામ", "hi": "ग्राम", "en": "g"},
+    "ml": {"gu-Latn": "ml", "gu-Gujr": "ml", "hi": "ml", "en": "ml"},
+    "piece": {"gu-Latn": "nang", "gu-Gujr": "નંગ", "hi": "पीस", "en": "pieces"},
+}
+
+
+def stock_qty(base: int, unit: str, per_unit: int | None, base_unit: str, language: str | None) -> str:
+    """Base units in the sale unit when exact ("2 peti"), else in the base unit ("2500 gram")."""
+    lang = form(language)
+    if per_unit and base % per_unit == 0:
+        return qty_unit(base // per_unit, unit, lang)
+    return f"{base} {_BASE_WORD.get(base_unit, {}).get(lang, base_unit)}"
+
+
+def day_answer(summary, language: str | None, focus: str | None = None) -> str:
+    """The spoken day summary (B4.1). `summary`: Person A's DaySummary. `focus`: cash | upi | credit."""
+    lang = form(language)
+    values = {
+        "cash": money(summary.cash_paise), "upi": money(summary.upi_paise),
+        "given": money(summary.credit_given_paise), "collected": money(summary.credit_collected_paise),
+        "count": summary.txn_count,
+    }
+    key = {"cash": "answer.day_cash", "upi": "answer.day_upi", "credit": "answer.day_credit"}.get(focus or "", "answer.day")
+    return say(key, lang, **values)
+
+
+def sold_answer(rows: list[tuple[str, str]], language: str | None) -> str:
+    """rows: (product id, quantity text) of each product sold today."""
+    lang = form(language)
+    if not rows:
+        return say("answer.sold_none", lang)
+    return say("answer.sold", lang, items=", ".join(f"{qty} {product_word(pid, lang)}" for pid, qty in rows))
+
+
+_WHEN = {
+    "gu-Latn": ("aaje", "kale", "{n} divas pehla"),
+    "gu-Gujr": ("આજે", "ગઈકાલે", "{n} દિવસ પહેલાં"),
+    "hi": ("आज", "कल", "{n} दिन पहले"),
+    "en": ("today", "yesterday", "{n} days ago"),
+}
+
+
+def days_ago(days: int, language: str | None) -> str:
+    today, yesterday, older = _WHEN[form(language)]
+    return today if days <= 0 else yesterday if days == 1 else older.format(n=days)
+
+
+def advice_answer(language: str | None, name: str | None = None, balance_paise: int | None = None,
+                  aliases: Iterable[str] = (), paid_days_ago: int | None = None, paid_paise: int | None = None) -> str:
+    """ "Aa nirnay tamaro chhe. Ramesh bhai nu baaki ₹4,500 chhe. Chhelli payment 3 divas pehla, ₹1,000." """
+    lang = form(language)
+    parts = [say("advice.refuse", lang)]
+    if name is None or balance_paise is None:
+        parts.append(say("advice.no_customer", lang))
+        return " ".join(parts)
+    parts.append(balance_answer(name, balance_paise, lang, aliases))
+    if paid_days_ago is None or paid_paise is None:
+        parts.append(say("advice.no_payment", lang))
+    else:
+        parts.append(say("advice.last_payment", lang, when=days_ago(paid_days_ago, lang), amount=money(paid_paise)))
+    return " ".join(parts)
 
 
 def balance_answer(name: str, balance_paise: int, language: str | None, aliases: Iterable[str] = ()) -> str:

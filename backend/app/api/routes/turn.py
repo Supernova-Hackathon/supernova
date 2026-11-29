@@ -13,11 +13,14 @@ math stays in the draft builder and the next step stays in the dialog.
 from __future__ import annotations
 
 import re
+from datetime import date as Date
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from app.config import get_settings
 from app.contracts.errors import (
     ConflictError,
     DuplicateError,
@@ -54,17 +57,23 @@ ASKING = {"ask", "choose", "new_customer", "open_field_for_typing"}
 def turn(body: TurnRequest) -> TurnResponse:
     n = normalize(body.text)
     draft = repo.get_draft(body.draft_id) if body.draft_id else None
-    lang = _language(n, draft)
+    lang = _language(n, draft, body.language_hint)
 
     # 1. Empty or noise: never parse it, make no draft.
-    # A card that sends a draft id (open or expired) is answering: one word is enough.
-    if dialog.is_noise(n, body.stt_confidence, has_draft=bool(body.draft_id)):
+    # A card that sends a draft id (open or expired) is answering, and a global word ("undo",
+    # "cancel") is a whole command: one word is enough for either.
+    one_word_ok = bool(body.draft_id) or lexicon.global_intent(n.tokens) is not None
+    if dialog.is_noise(n, body.stt_confidence, has_draft=one_word_ok):
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
 
     # 2. Global intent: handle and stop.
     intent = lexicon.global_intent(n.tokens)
     if intent:
         return _global(intent, body, draft, lang)
+
+    # "Ramesh ne udhaar aapu ke nahi?": facts only, never advice (B4.4). Before either parser runs.
+    if dialog.is_credit_advice(n):
+        return _advice(body.text, lang)
 
     if draft is not None:
         # "na, 850 hata" / "na, Mohan ne": a correction of the open draft (B3.2).
@@ -81,7 +90,7 @@ def turn(body: TurnRequest) -> TurnResponse:
     if extraction.intent is None:
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
     if extraction.intent in QUERY_INTENTS:
-        return _answer(extraction, lang)
+        return _answer(extraction, lang, dialog.query_focus(n))
 
     built = draft_builder.build(
         extraction, body.text, body.stt_provider, draft_id=draft.draft_id if draft else None
@@ -168,7 +177,7 @@ def _say(decision: dialog.Decision, draft: Draft, extraction: ExtractionResult |
         left = None
         if decision.low_stock is not None:
             c = decision.low_stock
-            left = replies.qty_unit(max(c.before, 0), c.unit, lang)
+            left = (max(c.before, 0), c.unit)
         stored = repo.get_customer(draft.customer.id) if draft.customer else None
         return replies.confirm(draft, low_stock=left, aliases=stored.aliases if stored else ()), candidates
     if decision.action == "choose":
@@ -221,7 +230,8 @@ def _question(field: str, draft: Draft, extraction: ExtractionResult | None, lan
             stated = extraction.payment.amount_paise
         if stated is not None:
             return replies.ask("payment.amount_paise", lang, amount_paise=stated)
-    return replies.ask(field, lang, customer=name)
+    stored = repo.get_customer(draft.customer.id) if draft.customer else None
+    return replies.ask(field, lang, customer=name, customer_aliases=stored.aliases if stored else ())
 
 
 # ---------------------------------------------------------------------------
@@ -368,16 +378,17 @@ def _typed(field: str, value: int | str) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _answer(extraction: ExtractionResult, lang: str) -> TurnResponse:
+def _answer(extraction: ExtractionResult, lang: str, focus: str | None = None) -> TurnResponse:
+    """B4.1: read Person A's numbers, never write; say them; return them for the card."""
+    goods_sold = focus == "sold" and (extraction.intent == "query_day" or not extraction.items)
+    if goods_sold:
+        return _sold_today(lang)
+
     if extraction.intent == "query_day":
-        day = totals.get_day_totals()
-        say = replies.say(
-            "answer.day", lang,
-            cash=replies.money(day.cash_paise), upi=replies.money(day.upi_paise),
-            given=replies.money(day.credit_given_paise), collected=replies.money(day.credit_collected_paise),
-            count=day.txn_count,
-        )
-        return TurnResponse(action="answer", language=lang, say=say, answer={"kind": "day", **day.model_dump()})
+        day = totals.get_day_summary()
+        say = replies.day_answer(day, lang, focus)
+        return TurnResponse(action="answer", language=lang, say=say,
+                            answer={"kind": "day", "focus": focus, **day.model_dump()})
 
     if extraction.intent == "query_stock":
         rows, parts = [], []
@@ -395,7 +406,73 @@ def _answer(extraction: ExtractionResult, lang: str) -> TurnResponse:
             return TurnResponse(action="ask", language=lang, ask_field="items", say=replies.ask("items", lang))
         return TurnResponse(action="answer", language=lang, say=" ".join(parts), answer={"kind": "stock", "products": rows})
 
-    # query_balance
+    return _balance(extraction, lang)
+
+
+def _last_payment(customer_id: str):
+    """(entry, paise paid) of the customer's last payment, or None. Undone entries do not count."""
+    entries = repo.list_customer_entries(customer_id)  # newest first
+    undone = {e.reverses_id for e in entries if e.reverses_id}
+    for e in entries:
+        if e.type == "reversal" or e.id in undone or e.type not in {"payment", "mixed"}:
+            continue
+        cash_sales = sum(i.amount_paise for i in e.items if i.kind == "cash_sale")
+        paid = e.cash_paise - cash_sales
+        if paid > 0:
+            return e, paid
+    return None
+
+
+def _advice(text: str, lang: str) -> TurnResponse:
+    """B4.4: the balance and the last payment, then "Aa nirnay tamaro chhe." No recommendation."""
+    found = clarify.read_customer(text, repo.list_customers())
+    if found is not None and not found.match_id and found.candidates:
+        cands = [c for c in (repo.get_customer(cid) for cid in found.candidates) if c is not None]
+        if cands:
+            return TurnResponse(action="choose", language=lang, ask_field="customer",
+                                candidates=[Candidate(id=c.id, name=c.name) for c in cands],
+                                say=f"{replies.say('advice.refuse', lang)} {replies.choose([c.name for c in cands], lang)}")
+    stored = repo.get_customer(found.match_id) if found is not None and found.match_id else None
+    if stored is None:
+        return TurnResponse(action="answer", language=lang, say=replies.advice_answer(lang),
+                            answer={"kind": "advice", "customer_id": None})
+    last = _last_payment(stored.id)
+    days = paid = date = None
+    if last is not None:
+        entry, paid = last
+        tz = ZoneInfo(get_settings().shop_timezone)
+        day = entry.ts.astimezone(tz).date()
+        days = (Date.fromisoformat(totals.today()) - day).days
+        date = day.isoformat()
+    say = replies.advice_answer(lang, stored.name, stored.balance_paise, stored.aliases, days, paid)
+    return TurnResponse(
+        action="answer",
+        language=lang,
+        say=say,
+        answer={"kind": "advice", "customer_id": stored.id, "name": stored.name,
+                "balance_paise": stored.balance_paise, "last_payment_date": date, "last_payment_paise": paid},
+    )
+
+
+def _sold_today(lang: str) -> TurnResponse:
+    """ "Aaje ketlo maal vechayo?" — the goods sold today, from the day summary's stock changes."""
+    day = totals.get_day_summary()
+    rows, spoken = [], []
+    for change in day.stock_changes:
+        if change.sold_base <= 0:
+            continue
+        product = repo.get_product(change.product_id)
+        unit = product.unit if product else change.base_unit
+        per = product.pack_units.get(unit) if product else None
+        qty = replies.stock_qty(change.sold_base, unit, per, change.base_unit, lang)
+        spoken.append((change.product_id, qty))
+        rows.append({"product_id": change.product_id, "name": change.name, "sold_base": change.sold_base,
+                     "base_unit": change.base_unit, "qty_text": qty})
+    return TurnResponse(action="answer", language=lang, say=replies.sold_answer(spoken, lang),
+                        answer={"kind": "sold", "date": day.date, "products": rows})
+
+
+def _balance(extraction: ExtractionResult, lang: str) -> TurnResponse:
     customer = extraction.customer
     if customer is None:
         return TurnResponse(action="ask", language=lang, ask_field="customer", say=replies.ask("customer", lang))
@@ -519,8 +596,21 @@ def _error(action: str, key: str, code: str, lang: str) -> TurnResponse:
 # ---------------------------------------------------------------------------
 
 
-def _language(n: Normalized, draft: Draft | None) -> str:
-    """Reply in the language of the last full sentence. "haan", "450" or a name keeps the draft's."""
-    if draft is not None and draft.language and len(n.tokens) <= SHORT_ANSWER:
-        return draft.language
+def _is_short(n: Normalized) -> bool:
+    """A short answer: "haan", a number, a name — or any global phrase ("haan ji, save karo")."""
+    return len(dialog.meaningful(n)) <= SHORT_ANSWER or lexicon.global_intent(n.tokens) is not None
+
+
+def _language(n: Normalized, draft: Draft | None, hint: str | None = None) -> str:
+    """Reply in the language of the last full sentence (B4.2, PLAN.md section 6.5).
+
+    A full sentence sets the session language. A short answer keeps the open draft's language, else
+    the session's, else a `language_hint` that names one of the four forms.
+    """
+    if not n.tokens or _is_short(n):
+        for lang in (draft.language if draft else None, dialog.session_language(), hint):
+            if lang in replies.FORMS:
+                return lang
+        return n.language
+    dialog.note_language(n.language)
     return n.language

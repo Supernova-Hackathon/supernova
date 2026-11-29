@@ -70,7 +70,9 @@ def test_advance_and_low_stock():
     draft = Draft.model_validate(json.loads(HERO.read_text(encoding="utf-8")))
     advance = draft.model_copy(update={"balance_after_paise": -20000})
     assert replies.confirm(advance).endswith("₹200 advance jama thase. Sahi chhe?")
-    assert replies.confirm(draft, low_stock="1 peti").endswith("Stock ma 1 peti j chhe. Chhata save karu?")
+    assert replies.confirm(draft, low_stock=(1, "peti")).endswith("Stock ma 1 j peti chhe. Chhata save karu?")
+    en = draft.model_copy(update={"language": "en"})
+    assert replies.confirm(en, low_stock=(2, "peti")).endswith("Only 2 cartons in stock. Save anyway?")
 
 
 def test_saved_and_balance_answers():
