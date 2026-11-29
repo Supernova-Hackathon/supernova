@@ -11,7 +11,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.routes import customers, products, reports, speech, statements, system, transactions
 from app.contracts.errors import KhataError
 from app.ledger import seed
-from app.providers.router import install_log_masking
+from app.providers.router import ParseTimer, install_log_masking
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 install_log_masking()  # every log line has phone numbers masked (A3.5)
@@ -34,6 +34,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Hands-Free Khata", lifespan=lifespan)
+app.add_middleware(ParseTimer)  # marks the start of each parse request for parse_ms (A5.1)
 
 for module in (system, customers, products, transactions, speech, reports, statements):
     app.include_router(module.router, prefix="/api")

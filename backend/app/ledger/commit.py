@@ -12,6 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -32,6 +33,7 @@ from app.contracts.errors import (
 )
 from app.contracts.models import Customer, Draft, DraftLine, Entry, Product
 from app.ledger import repo
+from app.providers import router as providers
 
 log = logging.getLogger("khata.commit")
 
@@ -65,6 +67,7 @@ def commit(draft: Draft, confirm_text: str, source: str, *, now: datetime | None
     Raises MissingFieldsError, NotConfirmedError, NotFoundError, DuplicateError, ConflictError.
     `now` is for tests only.
     """
+    started = time.perf_counter()
     tz = ZoneInfo(get_settings().shop_timezone)
     now = (now or datetime.now(tz)).astimezone(tz).replace(microsecond=0)
 
@@ -106,7 +109,16 @@ def commit(draft: Draft, confirm_text: str, source: str, *, now: datetime | None
         repo.delete_draft(draft.draft_id)
     except ClientError:
         log.warning("draft delete failed after commit; it expires in 15 minutes")
+    _note_commit(draft.draft_id, started)
     return entry
+
+
+def _note_commit(draft_id: str, started: float) -> None:
+    """Record `commit_ms` (A5.1). Only a stored entry has a commit time. Never breaks the commit."""
+    try:
+        providers.record_commit(draft_id, int((time.perf_counter() - started) * 1000))
+    except Exception:  # noqa: BLE001, S110 — the entry is already stored
+        pass
 
 
 # ---------------------------------------------------------------------------

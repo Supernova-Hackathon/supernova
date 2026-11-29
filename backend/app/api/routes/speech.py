@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import io
 import logging
+import time
 import wave
 from pathlib import PurePath
 
@@ -91,6 +92,14 @@ async def transcribe(
     language_hint: str | None = Form(None),
     duration_ms: int | None = Form(None),
 ) -> TranscribeResponse:
+    """Time the whole call as `stt_ms` of the next turn (A5.1). A refused upload has no STT time."""
+    started = time.perf_counter()
+    result = await _transcribe(audio, language_hint, duration_ms)
+    providers.record_stt(int((time.perf_counter() - started) * 1000), result.provider)
+    return result
+
+
+async def _transcribe(audio: UploadFile, language_hint: str | None, duration_ms: int | None) -> TranscribeResponse:
     ext = audio_extension(audio.filename, audio.content_type)
     data = await audio.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
