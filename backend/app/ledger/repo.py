@@ -16,6 +16,7 @@ from botocore.exceptions import ClientError
 from app.config import SHOP_ID, get_settings
 from app.contracts.errors import NotFoundError
 from app.contracts.models import Customer, Draft, Entry, EntryItem, Product
+from app.providers import router as providers
 
 DRAFT_TTL_S = 15 * 60
 
@@ -358,6 +359,17 @@ def put_draft(draft: Draft, raw_text: str | None = None, stt_provider: str | Non
     refuses if one of them changed after the draft (no lost update).
     """
     table().put_item(Item=_draft_item(draft, raw_text, stt_provider, _current_versions(draft)))
+    _note_parse(draft, stt_provider)
+
+
+def _note_parse(draft: Draft, stt_provider: str | None = None) -> None:
+    """Record `parse_ms` (A5.1) when the draft is saved inside a parse request. Never breaks the save."""
+    try:
+        ms = providers.parse_elapsed_ms()
+        if ms is not None:
+            providers.record_parse(draft.draft_id, ms, stt_provider or draft.stt_provider)
+    except Exception:  # noqa: BLE001, S110 — the log is a debug aid; the draft is already stored
+        pass
 
 
 def update_draft(draft: Draft) -> None:
@@ -371,6 +383,7 @@ def update_draft(draft: Draft) -> None:
         return
     snapshot = _current_versions(draft, keep=item)
     table().put_item(Item=_draft_item(draft, item.get("rawText"), item.get("sttProvider"), snapshot))
+    _note_parse(draft, item.get("sttProvider"))
 
 
 def _get_draft_item(draft_id: str) -> dict | None:

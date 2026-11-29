@@ -15,9 +15,11 @@ def clean_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     get_settings.cache_clear()
     router.reset_health()
+    router.reset_log()
     yield
     get_settings.cache_clear()
     router.reset_health()
+    router.reset_log()
 
 
 @pytest.fixture
