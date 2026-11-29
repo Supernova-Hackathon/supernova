@@ -182,6 +182,9 @@ def entry_to_item(e: dict) -> dict:
         "hash": e.get("hash", f"seed-{e['id']}"),
         "reversesId": e.get("reversesId"),
     }
+    if e.get("byMode") is not None:
+        # The money received per mode. Not in the Entry contract: the day totals and undo use it.
+        item["byMode"] = {"cash": e["byMode"].get("cash", 0), "upi": e["byMode"].get("upi", 0)}
     if e.get("customerId"):
         item["GSI1PK"] = cust_sk(e["customerId"])
         item["GSI1SK"] = f"TXN#{e['ts']}"
@@ -256,6 +259,41 @@ def get_product(product_id: str) -> Product | None:
 
 def list_products() -> list[Product]:
     return [item_to_product(i) for i in _query_prefix("PROD#")]
+
+
+def item_by_mode(item: dict) -> dict[str, int]:
+    """The money received in one entry item, per mode: {"cash": paise, "upi": paise}.
+
+    Entries written before `byMode` existed (the seed) have all their money in `mode`.
+    """
+    if item.get("byMode") is not None:
+        return {"cash": _int(item["byMode"].get("cash", 0)), "upi": _int(item["byMode"].get("upi", 0))}
+    split = {"cash": 0, "upi": 0}
+    split[item.get("mode") or "cash"] += _int(item.get("cashPaise", 0))
+    return split
+
+
+def list_day_entry_items(date: str) -> list[dict]:
+    """The raw entry items of one shop day (`YYYY-MM-DD` in the shop time zone), newest first.
+
+    The sort key starts with the timestamp in the shop time zone, so a prefix query finds the day.
+    """
+    return sorted(_query_prefix(f"TXN#{date}"), key=lambda i: i["SK"], reverse=True)
+
+
+def get_last_entry_item() -> dict | None:
+    """The newest entry item of the shop, or None."""
+    page = table().query(
+        KeyConditionExpression=Key("PK").eq(pk()) & Key("SK").begins_with("TXN#"),
+        ScanIndexForward=False,
+        Limit=1,
+        ConsistentRead=True,
+    )
+    return page["Items"][0] if page["Items"] else None
+
+
+def get_day_item(date: str) -> dict | None:
+    return table().get_item(Key={"PK": pk(), "SK": day_sk(date)}, ConsistentRead=True).get("Item")
 
 
 def list_customer_entries(customer_id: str, limit: int = 100) -> list[Entry]:
