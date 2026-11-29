@@ -1,0 +1,94 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "payment",
+        "credit_sale",
+        "cash_sale",
+        "restock"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "amount_paise": {
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Amount Paise",
+      "type": "integer"
+    },
+    "mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "cash",
+            "upi"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mode"
+    },
+    "product_id": {
+      "anyOf": [
+        {
+          "pattern": "^p_[a-z0-9_]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Product Id"
+    },
+    "qty": {
+      "anyOf": [
+        {
+          "description": "Integer quantity in the unit that the line names.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Qty"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    },
+    "rate_paise": {
+      "anyOf": [
+        {
+          "description": "Money in integer paise. 45000 is ₹450.",
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Rate Paise"
+    }
+  },
+  "required": [
+    "kind",
+    "amount_paise"
+  ],
+  "title": "DraftLine",
+  "type": "object"
+}

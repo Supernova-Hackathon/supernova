@@ -1,0 +1,13 @@
+{
+  "intent": "mixed",
+  "customer": {"text": "Ramesh bhai", "match_id": "c_ramesh", "candidates": ["c_ramesh"], "confidence": 0.95},
+  "payment": {"amount_paise": 45000, "mode": "cash", "confidence": 0.9},
+  "items": [
+    {"text": "2 peti tel", "product_id": "p_oil", "qty": 2, "unit": "peti", "confidence": 0.9}
+  ],
+  "stated_total_paise": null,
+  "missing": [],
+  "uncertain": [],
+  "language": "gu-Latn",
+  "parser": "rules"
+}

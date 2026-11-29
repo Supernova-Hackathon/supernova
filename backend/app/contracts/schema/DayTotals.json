@@ -1,0 +1,49 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "date": {
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "title": "Date",
+      "type": "string"
+    },
+    "cash_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Cash Paise",
+      "type": "integer"
+    },
+    "upi_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Upi Paise",
+      "type": "integer"
+    },
+    "credit_given_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Credit Given Paise",
+      "type": "integer"
+    },
+    "credit_collected_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Credit Collected Paise",
+      "type": "integer"
+    },
+    "txn_count": {
+      "default": 0,
+      "title": "Txn Count",
+      "type": "integer"
+    },
+    "corrections": {
+      "default": 0,
+      "title": "Corrections",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "date"
+  ],
+  "title": "DayTotals",
+  "type": "object"
+}

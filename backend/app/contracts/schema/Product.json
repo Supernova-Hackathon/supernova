@@ -1,0 +1,80 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "pattern": "^p_[a-z0-9_]+$",
+      "title": "Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "aliases": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Aliases",
+      "type": "array"
+    },
+    "unit": {
+      "description": "The sale unit. price_paise is for one of this unit.",
+      "title": "Unit",
+      "type": "string"
+    },
+    "base_unit": {
+      "enum": [
+        "g",
+        "ml",
+        "piece"
+      ],
+      "title": "Base Unit",
+      "type": "string"
+    },
+    "pack_units": {
+      "additionalProperties": {
+        "description": "Integer grams, ml or pieces.",
+        "type": "integer"
+      },
+      "description": "Base units in one of each unit word, e.g. {'peti': 15000}.",
+      "title": "Pack Units",
+      "type": "object"
+    },
+    "price_paise": {
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Price Paise",
+      "type": "integer"
+    },
+    "stock_base": {
+      "description": "Integer grams, ml or pieces.",
+      "title": "Stock Base",
+      "type": "integer"
+    },
+    "low_stock_at": {
+      "description": "Integer grams, ml or pieces.",
+      "title": "Low Stock At",
+      "type": "integer"
+    },
+    "low": {
+      "default": false,
+      "title": "Low",
+      "type": "boolean"
+    },
+    "version": {
+      "default": 0,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "name",
+    "unit",
+    "base_unit",
+    "price_paise",
+    "stock_base",
+    "low_stock_at"
+  ],
+  "title": "Product",
+  "type": "object"
+}

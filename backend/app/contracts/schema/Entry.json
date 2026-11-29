@@ -1,0 +1,211 @@
+{
+  "$defs": {
+    "EntryItem": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "payment",
+            "credit_sale",
+            "cash_sale",
+            "restock"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "product_id": {
+          "pattern": "^p_[a-z0-9_]+$",
+          "title": "Product Id",
+          "type": "string"
+        },
+        "qty": {
+          "description": "Integer quantity in the unit that the line names.",
+          "minimum": 0,
+          "title": "Qty",
+          "type": "integer"
+        },
+        "unit": {
+          "title": "Unit",
+          "type": "string"
+        },
+        "base_qty": {
+          "description": "Integer grams, ml or pieces.",
+          "title": "Base Qty",
+          "type": "integer"
+        },
+        "rate_paise": {
+          "description": "Money in integer paise. 45000 is ₹450.",
+          "title": "Rate Paise",
+          "type": "integer"
+        },
+        "amount_paise": {
+          "description": "Money in integer paise. 45000 is ₹450.",
+          "title": "Amount Paise",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "product_id",
+        "qty",
+        "unit",
+        "base_qty",
+        "rate_paise",
+        "amount_paise"
+      ],
+      "title": "EntryItem",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One ledger entry. `cash_paise` is the money received, in the mode that `mode` names.",
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "ts": {
+      "format": "date-time",
+      "title": "Ts",
+      "type": "string"
+    },
+    "type": {
+      "enum": [
+        "payment",
+        "credit_sale",
+        "cash_sale",
+        "mixed",
+        "restock",
+        "reversal"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "customer_id": {
+      "anyOf": [
+        {
+          "pattern": "^c_[a-z0-9_]+$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Customer Id"
+    },
+    "items": {
+      "items": {
+        "$ref": "#/$defs/EntryItem"
+      },
+      "title": "Items",
+      "type": "array"
+    },
+    "cash_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Cash Paise",
+      "type": "integer"
+    },
+    "credit_paise": {
+      "default": 0,
+      "description": "Money in integer paise. 45000 is ₹450.",
+      "title": "Credit Paise",
+      "type": "integer"
+    },
+    "mode": {
+      "anyOf": [
+        {
+          "enum": [
+            "cash",
+            "upi"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Mode"
+    },
+    "raw_text": {
+      "title": "Raw Text",
+      "type": "string"
+    },
+    "language": {
+      "enum": [
+        "gu-Gujr",
+        "gu-Latn",
+        "hi",
+        "en"
+      ],
+      "title": "Language",
+      "type": "string"
+    },
+    "confirm_text": {
+      "title": "Confirm Text",
+      "type": "string"
+    },
+    "source": {
+      "enum": [
+        "voice",
+        "typed"
+      ],
+      "title": "Source",
+      "type": "string"
+    },
+    "stt_provider": {
+      "enum": [
+        "openai",
+        "browser",
+        "typed"
+      ],
+      "title": "Stt Provider",
+      "type": "string"
+    },
+    "parser": {
+      "enum": [
+        "rules",
+        "openai"
+      ],
+      "title": "Parser",
+      "type": "string"
+    },
+    "corrected": {
+      "default": false,
+      "title": "Corrected",
+      "type": "boolean"
+    },
+    "hash": {
+      "title": "Hash",
+      "type": "string"
+    },
+    "reverses_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Reverses Id"
+    }
+  },
+  "required": [
+    "id",
+    "ts",
+    "type",
+    "raw_text",
+    "language",
+    "confirm_text",
+    "source",
+    "stt_provider",
+    "parser",
+    "hash"
+  ],
+  "title": "Entry",
+  "type": "object"
+}

@@ -1,0 +1,28 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "draft_id": {
+      "title": "Draft Id",
+      "type": "string"
+    },
+    "confirm_text": {
+      "title": "Confirm Text",
+      "type": "string"
+    },
+    "source": {
+      "default": "typed",
+      "enum": [
+        "voice",
+        "typed"
+      ],
+      "title": "Source",
+      "type": "string"
+    }
+  },
+  "required": [
+    "draft_id",
+    "confirm_text"
+  ],
+  "title": "CommitRequest",
+  "type": "object"
+}
