@@ -40,7 +40,7 @@ from app.ledger import commit as ledger
 from app.ledger import repo, totals
 from app.providers import router as providers
 from app.providers.llm import rules
-from app.understand import clarify, dialog, draft_builder, lexicon, numbers, replies, rules_parser
+from app.understand import clarify, dialog, draft_builder, lexicon, numbers, openai_parser, replies, rules_parser
 from app.understand.normalize import Normalized, normalize, romanize
 
 router = APIRouter(tags=["turn"])
@@ -101,9 +101,12 @@ def _extract(text: str) -> ExtractionResult:
     def by_rules() -> ExtractionResult:
         return rules.extract(text, customers, products)
 
-    # The OpenAI parser (llm_parser, Block 4) joins `calls` when it exists. Until then a keyed chain
-    # reaches "openai" with no call, which the router reports as client-side: the rules answer instead.
-    outcome = providers.run("llm", {"rules": by_rules})
+    def by_openai() -> ExtractionResult:
+        return openai_parser.parse(text, customers, products)
+
+    # With no key the router skips "openai". Any OpenAI error (timeout, bad output) moves to "rules"
+    # on the same text, so `parser` says "openai" only when the model output is used (B3.3).
+    outcome = providers.run("llm", {"openai": by_openai, "rules": by_rules})
     if outcome.client_side or not isinstance(outcome.value, ExtractionResult):
         return by_rules()
     return outcome.value
