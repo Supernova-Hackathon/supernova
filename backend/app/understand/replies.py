@@ -144,6 +144,12 @@ T: dict[str, dict[str, str]] = {
         "hi": "आपने {amount} कहा? सही रकम बोलिए.",
         "en": "Did you say {amount}? Please say the amount again.",
     },
+    "ask.amount_or": {
+        "gu-Latn": "Tame {amount} kidhu ke {alt}?",
+        "gu-Gujr": "તમે {amount} કીધું કે {alt}?",
+        "hi": "आपने {amount} कहा या {alt}?",
+        "en": "Did you say {amount} or {alt}?",
+    },
     "ask.uncertain_qty": {
         "gu-Latn": "{product} ketlu? Farithi quantity bolo.",
         "gu-Gujr": "{product} કેટલું? ફરીથી quantity બોલો.",
@@ -398,7 +404,8 @@ def confirm(draft: Draft, low_stock: str | None = None, aliases: Iterable[str] =
 
 
 def ask(field: str, language: str | None, *, customer: str | None = None, product: str | None = None,
-        unit: str | None = None, base_unit: str | None = None, amount_paise: int | None = None) -> str:
+        unit: str | None = None, base_unit: str | None = None, amount_paise: int | None = None,
+        alt_paise: int | None = None) -> str:
     """One question for one field (dialog check 4 and 7)."""
     lang = form(language)
     if field == "customer":
@@ -414,7 +421,11 @@ def ask(field: str, language: str | None, *, customer: str | None = None, produc
     if field.endswith(".qty") and field.startswith("items["):
         return say("ask.qty", lang, product=product or "")
     if field == "payment.amount_paise" and amount_paise is not None:
+        if alt_paise is not None and alt_paise != amount_paise:
+            return say("ask.amount_or", lang, amount=money(amount_paise), alt=money(alt_paise))
         return say("ask.uncertain_amount", lang, amount=money(amount_paise))
+    if field.endswith(".qty") and field.startswith("items[") and amount_paise is not None:
+        return say("ask.uncertain_qty", lang, product=product or "")
     if field.endswith(".product_id"):
         return say("ask.uncertain_product", lang, product=product or "")
     return say("ask.field", lang)

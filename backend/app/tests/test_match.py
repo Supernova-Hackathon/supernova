@@ -61,3 +61,13 @@ def test_product_exact_and_fuzzy():
     assert match_product("તેલ").id == "p_oil"
     assert match_product("biskitt").id == "p_biscuit"
     assert match_product("ghee").status in ("unknown", "low")
+
+
+def test_first_name_alias_does_not_decide_between_two_customers():
+    customers = [
+        {"id": "c_ramesh", "name": "Ramesh Bhai", "aliases": ["ramesh", "ramesh bhai"]},
+        {"id": "c_ramesh_shah", "name": "Ramesh Shah"},
+    ]
+    r = match_customer("Ramesh", customers)
+    assert r.status == "ambiguous" and {c.id for c in r.candidates} == {"c_ramesh", "c_ramesh_shah"}
+    assert match_customer("Ramesh Shah", customers).id == "c_ramesh_shah"

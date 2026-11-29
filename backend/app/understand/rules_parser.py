@@ -139,10 +139,14 @@ def _mark_fuzzy_products(n: Normalized, marks: list[Mark], skip: int | None) -> 
 def _clauses(n: Normalized, marks: list[Mark]) -> list[Clause]:
     bounds: list[tuple[int, int]] = []
     start = 0
+    breaks = set(n.breaks)  # a comma or a danda splits clauses too: "…aapya, 2 peti tel udhaar" (B3.5)
     for i, m in enumerate(marks):
         if m.kind == "joiner":
             bounds.append((start, i))
             start = i + 1
+        elif i in breaks and i > start:
+            bounds.append((start, i))
+            start = i
     bounds.append((start, len(marks)))
 
     hits = [h for h in numbers.parse(n.tokens, n.language) if not any(marks[j].kind for j in range(h.start, h.end))]
@@ -188,7 +192,7 @@ def _customer(n: Normalized, marks: list[Mark], customers: list[Any]) -> tuple[E
         if best is None or rank > best[0]:
             best = (rank, i, result)
     if best is None:
-        return None, None
+        return _unknown_customer(n, marks)
     _, i, result = best
     name = n.tokens[i].capitalize() if _LATIN.match(n.tokens[i]) else n.tokens[i]
     text = f"{name} {hon[i]}" if i in hon else name
@@ -201,6 +205,18 @@ def _customer(n: Normalized, marks: list[Mark], customers: list[Any]) -> tuple[E
             text=text, match_id=None, candidates=[c.id for c in result.candidates], confidence=CUSTOMER_LOW_CONF
         )
     return found, i
+
+
+def _unknown_customer(n: Normalized, marks: list[Mark]) -> tuple[ExtractedCustomer | None, int | None]:
+    """A name the shop does not know, kept when an honorific follows it ("Kiran bhai"): the dialog then
+    asks "Navo customer 'Kiran bhai' banavu?" (check 6). Without an honorific, nothing is guessed."""
+    for i, hon in n.honorifics:
+        tok, rom = n.tokens[i], n.roman[i]
+        if marks[i].kind or rom in NOT_A_NAME or len(rom) < 3 or rom.isdigit() or numbers.parse([tok], n.language):
+            continue
+        name = tok.capitalize() if _LATIN.match(tok) else tok
+        return ExtractedCustomer(text=f"{name} {hon}", match_id=None, candidates=[], confidence=CUSTOMER_LOW_CONF), i
+    return None, None
 
 
 # ---------------------------------------------------------------------------

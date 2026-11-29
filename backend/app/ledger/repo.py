@@ -14,7 +14,7 @@ from boto3.dynamodb.conditions import Key
 from botocore.exceptions import ClientError
 
 from app.config import SHOP_ID, get_settings
-from app.contracts.errors import NotFoundError
+from app.contracts.errors import ConflictError, NotFoundError
 from app.contracts.models import Customer, Draft, Entry, EntryItem, Product
 from app.providers import router as providers
 
@@ -416,6 +416,26 @@ def get_draft_snapshot(draft_id: str) -> dict | None:
 
 def delete_draft(draft_id: str) -> None:
     table().delete_item(Key={"PK": pk(), "SK": draft_sk(draft_id)})
+
+
+# ---------------------------------------------------------------------------
+# Customers
+# ---------------------------------------------------------------------------
+
+
+def create_customer(customer_id: str, name: str, aliases: list[str] | None = None) -> Customer:
+    """Add a new customer with a zero balance (B3.1: after the shopkeeper's own yes).
+
+    Refuses with ConflictError if the id exists. No entry is written: a new customer owes nothing.
+    """
+    item = customer_to_item({"id": customer_id, "name": name, "aliases": aliases or [], "balancePaise": 0})
+    try:
+        table().put_item(Item=item, ConditionExpression="attribute_not_exists(PK)")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise ConflictError(f"Customer {customer_id} exists") from exc
+        raise
+    return item_to_customer(item)
 
 
 # ---------------------------------------------------------------------------

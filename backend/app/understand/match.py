@@ -69,9 +69,18 @@ def match_customer(spoken: str, customers: Iterable[Any]) -> MatchResult:
     """`customers`: dicts or objects with `id`, `name` and optional `aliases`."""
     said = strip_honorifics(spoken)
     scores: dict[str, int] = {}
+    first_names: dict[str, set[str]] = {}  # customer id → first names of its name and aliases
     for c in customers:
         names = [_get(c, "name", "")] + list(_get(c, "aliases", None) or [])
-        scores[_get(c, "id")] = max(_score(said, strip_honorifics(n)) for n in names)
+        stripped = [strip_honorifics(n) for n in names]
+        scores[_get(c, "id")] = max(_score(said, s) for s in stripped)
+        first_names[_get(c, "id")] = {s.split()[0] for s in stripped if s.split()}
+    # Only a first name, and two customers have it ("Ramesh" with Ramesh Bhai and Ramesh Shah): an
+    # alias "ramesh" on one of them must not decide it. Ask, never pick (PLAN.md section 12).
+    if said and len(said.split()) == 1:
+        sharing = sorted(cid for cid, firsts in first_names.items() if said in firsts)
+        if len(sharing) >= 2:
+            return MatchResult("ambiguous", [Candidate(cid, max(scores[cid], MATCH_AT)) for cid in sharing])
     return _decide(scores)
 
 
