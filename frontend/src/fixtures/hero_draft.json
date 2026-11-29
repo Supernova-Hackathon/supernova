@@ -1,0 +1,17 @@
+{
+  "draft_id": "d_8f2c",
+  "intent": "mixed",
+  "customer": {"id": "c_ramesh", "name": "Ramesh Bhai", "balance_before_paise": 125000},
+  "lines": [
+    {"kind": "payment", "mode": "cash", "amount_paise": 45000},
+    {"kind": "credit_sale", "product_id": "p_oil", "qty": 2, "unit": "peti", "rate_paise": 185000, "amount_paise": 370000}
+  ],
+  "balance_after_paise": 450000,
+  "stock_changes": [{"product_id": "p_oil", "before": 20, "after": 18, "unit": "peti"}],
+  "missing": [],
+  "uncertain": [],
+  "raw_text": "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar lidhu",
+  "stt_provider": "typed",
+  "say": "Ramesh bhai, ₹450 cash jama, 2 peti tel udhaar, ₹3,700. Baaki ₹4,500 thase. Sahi chhe?",
+  "parser": "rules"
+}

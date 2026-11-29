@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getStatus } from '../api/client'
+import { getStatus, isAbort } from '../api/client'
 import type { StatusResponse } from '../api/types'
 
 // Friendly names for each provider (C1.5).
@@ -34,10 +34,10 @@ export default function SetupStatus() {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    getStatus(ctrl.signal)
+    getStatus({ signal: ctrl.signal })
       .then(setStatus)
       .catch((e: unknown) => {
-        if (!(e instanceof DOMException && e.name === 'AbortError')) setFailed(true)
+        if (!isAbort(e)) setFailed(true)
       })
     return () => ctrl.abort()
   }, [])
