@@ -122,7 +122,7 @@ T: dict[str, dict[str, str]] = {
     },
     "ask.items": {
         "gu-Latn": "{who}kai item ane ketli quantity aapi?",
-        "gu-Gujr": "{who}કઈ વસ્તુ અને કેટલી quantity આપી?",
+        "gu-Gujr": "{who}કઈ વસ્તુ અને કેટલી આપી?",
         "hi": "{who}कौन सा सामान और कितनी मात्रा दी?",
         "en": "{who}which item, and how much?",
     },
@@ -152,7 +152,7 @@ T: dict[str, dict[str, str]] = {
     },
     "ask.uncertain_qty": {
         "gu-Latn": "{product} ketlu? Farithi quantity bolo.",
-        "gu-Gujr": "{product} કેટલું? ફરીથી quantity બોલો.",
+        "gu-Gujr": "{product} કેટલું? ફરીથી જથ્થો બોલો.",
         "hi": "{product} कितना? फिर से मात्रा बोलिए.",
         "en": "How much {product}? Please say the quantity again.",
     },
@@ -201,7 +201,7 @@ T: dict[str, dict[str, str]] = {
     },
     "confirm.advance": {
         "gu-Latn": "{balance} advance jama thase. Sahi chhe?",
-        "gu-Gujr": "{balance} advance જમા થશે. બરાબર છે?",
+        "gu-Gujr": "{balance} એડવાન્સ જમા થશે. બરાબર છે?",
         "hi": "{balance} एडवांस जमा होगा. सही है?",
         "en": "{balance} will be in advance. Is that right?",
     },
@@ -256,7 +256,7 @@ T: dict[str, dict[str, str]] = {
     },
     "saved.advance": {
         "gu-Latn": "Save thai gayu. {who} nu {balance} advance jama.",
-        "gu-Gujr": "સેવ થઈ ગયું. {who}નું {balance} advance જમા.",
+        "gu-Gujr": "સેવ થઈ ગયું. {who}નું {balance} એડવાન્સ જમા.",
         "hi": "सेव हो गया. {who} का {balance} एडवांस जमा.",
         "en": "Saved. {who} has {balance} in advance.",
     },
@@ -268,7 +268,7 @@ T: dict[str, dict[str, str]] = {
     },
     "answer.advance": {
         "gu-Latn": "{who} nu {balance} advance jama chhe.",
-        "gu-Gujr": "{who}નું {balance} advance જમા છે.",
+        "gu-Gujr": "{who}નું {balance} એડવાન્સ જમા છે.",
         "hi": "{who} का {balance} एडवांस जमा है.",
         "en": "{who} has {balance} in advance.",
     },
@@ -366,7 +366,7 @@ T: dict[str, dict[str, str]] = {
     },
     "error.conflict": {
         "gu-Latn": "Hisaab badlai gayo. Farithi try karo.",
-        "gu-Gujr": "હિસાબ બદલાઈ ગયો. ફરીથી try કરો.",
+        "gu-Gujr": "હિસાબ બદલાઈ ગયો. ફરીથી પ્રયત્ન કરો.",
         "hi": "हिसाब बदल गया. फिर से कोशिश कीजिए.",
         "en": "The account changed. Please try again.",
     },
@@ -497,7 +497,7 @@ def choose(names: Iterable[str], language: str | None) -> str:
 
 _BASE_WORD = {
     "g": {"gu-Latn": "gram", "gu-Gujr": "ગ્રામ", "hi": "ग्राम", "en": "g"},
-    "ml": {"gu-Latn": "ml", "gu-Gujr": "ml", "hi": "ml", "en": "ml"},
+    "ml": {"gu-Latn": "ml", "gu-Gujr": "મિલી", "hi": "मिली", "en": "ml"},
     "piece": {"gu-Latn": "nang", "gu-Gujr": "નંગ", "hi": "पीस", "en": "pieces"},
 }
 
