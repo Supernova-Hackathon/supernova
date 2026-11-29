@@ -8,14 +8,23 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.routes import customers, products, system, transactions
+from app.api.routes import customers, products, speech, system, transactions
 from app.contracts.errors import KhataError
 from app.ledger import seed
+from app.providers.router import install_log_masking
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+install_log_masking()  # every log line has phone numbers masked (A3.5)
 log = logging.getLogger("khata")
 
-HTTP_CODES = {400: "bad_request", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict"}
+HTTP_CODES = {
+    400: "bad_request",
+    403: "forbidden",
+    404: "not_found",
+    405: "method_not_allowed",
+    409: "conflict",
+    413: "audio_too_large",
+}
 
 
 @asynccontextmanager
@@ -26,7 +35,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Hands-Free Khata", lifespan=lifespan)
 
-for module in (system, customers, products, transactions):
+for module in (system, customers, products, transactions, speech):
     app.include_router(module.router, prefix="/api")
 
 

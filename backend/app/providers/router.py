@@ -11,11 +11,15 @@ Rules:
 - A provider with no server-side call (`browser` for speech in and out) is a client-side provider:
   the router stops there and the caller tells the browser to take over.
 - One log line for each call: capability, provider, result and milliseconds. Never a key, audio or text.
+
+Phone numbers (task A3.5): every log line has each phone number masked as `98XXXXXX10`
+(`install_log_masking`), and `strip_phones` removes them from any text that goes to OpenAI.
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -39,6 +43,45 @@ log = logging.getLogger("khata.providers")
 _executor = ThreadPoolExecutor(max_workers=8, thread_name_prefix="provider")
 _lock = threading.Lock()
 _down_until: dict[tuple[str, str], float] = {}
+
+
+# ---------------------------------------------------------------------------
+# Phone numbers (A3.5)
+# ---------------------------------------------------------------------------
+
+# An Indian mobile number: optional +91 / 91 / 0, then 10 digits starting 6–9, optionally split 5+5.
+PHONE = re.compile(r"(?<![\d+])(?:(?:\+|00)?91[\s-]?|0)?([6-9]\d{4})[\s-]?(\d{5})(?!\d)")
+
+
+def mask_phones(text: str) -> str:
+    """`9876543210` → `98XXXXXX10`. The country code is dropped."""
+    return PHONE.sub(lambda m: m.group(1)[:2] + "XXXXXX" + m.group(2)[-2:], text)
+
+
+def strip_phones(text: str) -> str:
+    """Remove each phone number. Used on every string that goes to OpenAI."""
+    return re.sub(r"\s{2,}", " ", PHONE.sub("", text)).strip()
+
+
+_base_factory = logging.getLogRecordFactory()
+
+
+def _masking_factory(*args, **kwargs) -> logging.LogRecord:
+    record = _base_factory(*args, **kwargs)
+    try:
+        message = record.getMessage()
+    except Exception:  # noqa: BLE001 — a bad format string must not break logging
+        return record
+    masked = mask_phones(message)
+    if masked != message:
+        record.msg, record.args = masked, ()
+    return record
+
+
+def install_log_masking() -> None:
+    """Mask phone numbers in every log record, whichever handler prints it. Safe to call twice."""
+    if logging.getLogRecordFactory() is not _masking_factory:
+        logging.setLogRecordFactory(_masking_factory)
 
 
 @dataclass
