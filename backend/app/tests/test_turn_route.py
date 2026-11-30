@@ -47,7 +47,8 @@ def test_a_turn_writes_no_entry(client):
 def test_noise_gives_repeat_and_no_draft(client):
     body = turn(client, "")
     assert body["action"] == "repeat" and body["draft"] is None
-    body = turn(client, HERO, stt_confidence=0.3)
+    # The 0.5 gate judges browser speech's sentence confidence (OpenAI's token score: test_shop_speech).
+    body = turn(client, HERO, stt_confidence=0.3, stt_provider="browser", source="voice")
     assert body["action"] == "repeat" and body["draft"] is None
 
 
