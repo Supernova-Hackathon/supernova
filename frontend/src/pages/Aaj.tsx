@@ -1,17 +1,35 @@
 import { useEffect, useState } from 'react'
 import { getCustomers, isAbort } from '../api/client'
+import type { Entry } from '../api/types'
 import DayActions from '../components/DayActions'
 import DayTiles from '../components/DayTiles'
-import EntryRow, { reversedIds } from '../components/EntryRow'
+import EditEntrySheet from '../components/EditEntrySheet'
+import EntryRow, { canEdit, replacedIds, reversedIds, visibleEntries } from '../components/EntryRow'
+import Icon from '../components/Icon'
 import Page from '../components/Page'
+import { useToast } from '../components/Toast'
 import { useDaySummary } from '../hooks/useDaySummary'
 import { useProducts } from '../hooks/useProducts'
 
-/** Today: the totals as tiles and each entry of the day, newest first (C4.3). */
+type Filter = 'all' | 'jama' | 'udhaar' | 'vechan' | 'maal'
+
+const FILTERS: { id: Filter; label: string; types: Entry['type'][] }[] = [
+  { id: 'all', label: 'Badhu', types: [] },
+  { id: 'jama', label: 'Jama', types: ['payment', 'mixed'] },
+  { id: 'udhaar', label: 'Udhaar', types: ['credit_sale', 'mixed'] },
+  { id: 'vechan', label: 'Vechan', types: ['cash_sale'] },
+  { id: 'maal', label: 'Maal', types: ['restock', 'stock_adjust'] },
+]
+
+/** Today: the totals and each entry of the day, newest first (C4.3). Every entry can be corrected. */
 export default function Aaj() {
-  const { data, error } = useDaySummary()
-  const { byId: products } = useProducts()
+  const { data, error, reload } = useDaySummary()
+  const { byId: products, reload: reloadProducts } = useProducts()
   const [names, setNames] = useState<Record<string, string>>({})
+  const [filter, setFilter] = useState<Filter>('all')
+  const [editing, setEditing] = useState<Entry | null>(null)
+  const { show, toast } = useToast()
+  const [namesTick, setNamesTick] = useState(0)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -22,36 +40,83 @@ export default function Aaj() {
         if (!isAbort(e)) setNames({})
       })
     return () => ctrl.abort()
-  }, [])
+  }, [namesTick])
 
-  const undone = reversedIds(data?.entries ?? [])
+  const all = data?.entries ?? []
+  const undone = reversedIds(all)
+  const replaced = replacedIds(all)
+  const types = FILTERS.find((f) => f.id === filter)!.types
+  const shown = visibleEntries(all).filter((e) => !types.length || types.includes(e.type))
 
   return (
-    <Page title={data ? `Aaj · ${data.summary.date}` : 'Aaj'}>
-      <DayActions summary={data?.summary ?? null} />
+    <Page
+      title="Aaj no hisaab"
+      subtitle={data?.summary.date}
+      actions={<DayActions summary={data?.summary ?? null} />}
+    >
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !data && <p className="text-stone-500">Loading…</p>}
       {data && (
         <>
           <DayTiles summary={data.summary} />
-          <h2 className="mt-2 text-lg font-bold">Aaj ni entries</h2>
-          {data.entries.length === 0 && <p className="text-stone-500">Aaje haju koi entry nathi.</p>}
-          {/* The server sends the entries of the day newest first. An undone entry is struck through:
-              the Entries tile does not count it or its Undo. */}
-          <ol className="flex flex-col gap-2">
-            {data.entries.map((e) => (
-              <li key={e.id} className="break-inside-avoid rounded-xl border border-stone-200 bg-white p-3">
-                <EntryRow
-                  entry={e}
-                  products={products}
-                  customerName={e.customer_id ? (names[e.customer_id] ?? e.customer_id) : undefined}
-                  reversed={undone.has(e.id)}
-                />
-              </li>
+
+          <h2 className="mt-2 text-xl font-extrabold">Aaj ni entries</h2>
+          <div role="group" aria-label="Filter" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 print:hidden">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={`shrink-0 ${filter === f.id ? 'chip-on' : 'chip-off'}`}
+              >
+                {f.label}
+              </button>
             ))}
+          </div>
+
+          {shown.length === 0 && (
+            <div className="card flex flex-col items-center gap-2 p-6 text-center text-stone-500">
+              <Icon name="mic" className="size-8 text-brand-600" />
+              <p>{all.length === 0 ? 'Aaje haju koi entry nathi. Bolo tab ma jai ne bolo.' : 'Aa prakar ni koi entry nathi.'}</p>
+            </div>
+          )}
+          {/* The server sends the entries of the day newest first. An undone or replaced entry is struck
+              through: the Entries tile does not count it. */}
+          <ol className="flex flex-col gap-2">
+            {shown.map((e) => {
+              const cancelled = undone.has(e.id)
+              return (
+                <li key={e.id} className="card break-inside-avoid p-3">
+                  <EntryRow
+                    entry={e}
+                    products={products}
+                    customerName={e.customer_id ? (names[e.customer_id] ?? e.customer_id) : undefined}
+                    reversed={cancelled}
+                    replaced={replaced.has(e.id)}
+                    onEdit={canEdit(e, cancelled || replaced.has(e.id)) ? () => setEditing(e) : undefined}
+                  />
+                </li>
+              )
+            })}
           </ol>
         </>
       )}
+      {editing && (
+        <EditEntrySheet
+          entry={editing}
+          products={products}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null)
+            reload()
+            reloadProducts()
+            setNamesTick((t) => t + 1)
+            show('Entry badlai gai.')
+          }}
+        />
+      )}
+      {toast}
     </Page>
   )
 }

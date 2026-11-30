@@ -6,11 +6,13 @@ Item attributes use camelCase. Contract models use snake_case. This module conve
 from __future__ import annotations
 
 import time
+from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from typing import Any
 
 import boto3
-from boto3.dynamodb.conditions import Key
+from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
 from app.config import SHOP_ID, get_settings
@@ -183,6 +185,8 @@ def entry_to_item(e: dict) -> dict:
         "hash": e.get("hash", f"seed-{e['id']}"),
         "reversesId": e.get("reversesId"),
     }
+    if e.get("replacesId"):
+        item["replacesId"] = e["replacesId"]  # a corrected copy: the id of the entry it replaces
     if e.get("byMode") is not None:
         # The money received per mode. Not in the Entry contract: the day totals and undo use it.
         item["byMode"] = {"cash": e["byMode"].get("cash", 0), "upi": e["byMode"].get("upi", 0)}
@@ -222,6 +226,8 @@ def item_to_entry(item: dict) -> Entry:
         corrected=bool(item.get("corrected", False)),
         hash=item["hash"],
         reverses_id=item.get("reversesId"),
+        replaces_id=item.get("replacesId"),
+        replaced_by=item.get("reversedBy"),
     )
 
 
@@ -293,6 +299,44 @@ def get_last_entry_item() -> dict | None:
     return page["Items"][0] if page["Items"] else None
 
 
+def get_entry_item(entry_id: str, ts: str) -> dict | None:
+    """The raw entry item with this id and `ts` (the entry's own ts string), or None."""
+    item = table().get_item(Key={"PK": pk(), "SK": txn_sk(ts, entry_id)}, ConsistentRead=True).get("Item")
+    if item is None:
+        # The browser may send the ts in another ISO form (e.g. "Z"): try it in the shop time zone.
+        try:
+            tz = ZoneInfo(get_settings().shop_timezone)
+            local = datetime.fromisoformat(ts).astimezone(tz).isoformat()
+        except (ValueError, TypeError):
+            return None
+        if local != ts:
+            item = table().get_item(Key={"PK": pk(), "SK": txn_sk(local, entry_id)}, ConsistentRead=True).get("Item")
+    return item if item and item.get("id") == entry_id else None
+
+
+def get_entry_item_by_sk(sk: str) -> dict | None:
+    """The raw entry item with this sort key (`TXN#...`), or None."""
+    if not sk.startswith("TXN#"):
+        return None
+    return table().get_item(Key={"PK": pk(), "SK": sk}, ConsistentRead=True).get("Item")
+
+
+def find_entry_item(entry_id: str) -> dict | None:
+    """The raw entry item with this id, by a filtered query over all entries. Slow: a fallback only."""
+    kwargs = {
+        "KeyConditionExpression": Key("PK").eq(pk()) & Key("SK").begins_with("TXN#"),
+        "FilterExpression": Attr("id").eq(entry_id),
+        "ConsistentRead": True,
+    }
+    while True:
+        page = table().query(**kwargs)
+        if page["Items"]:
+            return page["Items"][0]
+        if "LastEvaluatedKey" not in page:
+            return None
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
+
+
 def get_day_item(date: str) -> dict | None:
     return table().get_item(Key={"PK": pk(), "SK": day_sk(date)}, ConsistentRead=True).get("Item")
 
@@ -321,12 +365,17 @@ def _current_versions(draft: Draft, keep: dict | None = None) -> dict:
     """The versions the commit checks. Entries in `keep` stay as they are (the first snapshot wins)."""
     keep = keep or {}
     snapshot: dict = {"productVersions": dict(keep.get("productVersions", {}))}
-    if "customerVersion" in keep:
+    customer_id = draft.customer.id if draft.customer else None
+    # The kept version must be of the same customer: a tap that changes the customer takes the new one's.
+    if "customerVersion" in keep and keep.get("customerSnapshotId", customer_id) == customer_id:
         snapshot["customerVersion"] = keep["customerVersion"]
+        if keep.get("customerSnapshotId"):
+            snapshot["customerSnapshotId"] = keep["customerSnapshotId"]
     elif draft.customer is not None:
         customer = get_customer(draft.customer.id)
         if customer is not None:
             snapshot["customerVersion"] = customer.version
+            snapshot["customerSnapshotId"] = customer.id
     for product_id in _draft_product_ids(draft):
         if product_id not in snapshot["productVersions"]:
             product = get_product(product_id)
@@ -335,7 +384,9 @@ def _current_versions(draft: Draft, keep: dict | None = None) -> dict:
     return snapshot
 
 
-def _draft_item(draft: Draft, raw_text: str | None, stt_provider: str | None, snapshot: dict) -> dict:
+def _draft_item(
+    draft: Draft, raw_text: str | None, stt_provider: str | None, snapshot: dict, replaces_sk: str | None = None
+) -> dict:
     now = int(time.time())
     item = {
         "PK": pk(),
@@ -349,16 +400,23 @@ def _draft_item(draft: Draft, raw_text: str | None, stt_provider: str | None, sn
     }
     if "customerVersion" in snapshot:
         item["customerVersion"] = snapshot["customerVersion"]
+    if snapshot.get("customerSnapshotId"):
+        item["customerSnapshotId"] = snapshot["customerSnapshotId"]
+    if replaces_sk:
+        item["replacesSk"] = replaces_sk  # an edit draft: the sort key of the entry it replaces
     return item
 
 
-def put_draft(draft: Draft, raw_text: str | None = None, stt_provider: str | None = None) -> None:
+def put_draft(
+    draft: Draft, raw_text: str | None = None, stt_provider: str | None = None, replaces_sk: str | None = None
+) -> None:
     """Store a draft for 15 minutes. The draft JSON is a string, so no float reaches DynamoDB.
 
     The item also keeps the versions of the customer and the products at this moment. The commit
-    refuses if one of them changed after the draft (no lost update).
+    refuses if one of them changed after the draft (no lost update). `replaces_sk` is the sort key
+    of the saved entry an edit draft replaces (`draft.replaces_id`).
     """
-    table().put_item(Item=_draft_item(draft, raw_text, stt_provider, _current_versions(draft)))
+    table().put_item(Item=_draft_item(draft, raw_text, stt_provider, _current_versions(draft), replaces_sk))
     _note_parse(draft, stt_provider)
 
 
@@ -382,7 +440,9 @@ def update_draft(draft: Draft) -> None:
         put_draft(draft)
         return
     snapshot = _current_versions(draft, keep=item)
-    table().put_item(Item=_draft_item(draft, item.get("rawText"), item.get("sttProvider"), snapshot))
+    table().put_item(
+        Item=_draft_item(draft, item.get("rawText"), item.get("sttProvider"), snapshot, item.get("replacesSk"))
+    )
     _note_parse(draft, item.get("sttProvider"))
 
 
@@ -414,6 +474,12 @@ def get_draft_snapshot(draft_id: str) -> dict | None:
     return snapshot
 
 
+def get_draft_replaces_sk(draft_id: str) -> str | None:
+    """The sort key of the entry an edit draft replaces, or None."""
+    item = _get_draft_item(draft_id)
+    return item.get("replacesSk") if item else None
+
+
 def delete_draft(draft_id: str) -> None:
     table().delete_item(Key={"PK": pk(), "SK": draft_sk(draft_id)})
 
@@ -436,6 +502,66 @@ def create_customer(customer_id: str, name: str, aliases: list[str] | None = Non
             raise ConflictError(f"Customer {customer_id} exists") from exc
         raise
     return item_to_customer(item)
+
+
+UNSET: Any = object()
+
+
+def update_customer(customer_id: str, name: str | None = None, phone: Any = UNSET) -> Customer:
+    """Change the name and/or the phone of a customer, version-checked. Return the stored customer.
+
+    On a rename the old name stays in `aliases` (so voice matching still finds the customer) and
+    the new name is added too; duplicates are dropped, case-insensitive. `phone` left out stays;
+    `phone=None` or "" clears it. The balance never changes here.
+    Raises NotFoundError, ValueError (empty name) or ConflictError (changed meanwhile).
+    """
+    current = table().get_item(Key={"PK": pk(), "SK": cust_sk(customer_id)}, ConsistentRead=True).get("Item")
+    if current is None:
+        raise NotFoundError(f"Customer {customer_id} not found")
+    sets: list[str] = []
+    names: dict[str, str] = {}
+    values: dict[str, Any] = {":v": current.get("version", 0), ":one": 1}
+    if name is not None:
+        name = " ".join(name.split())
+        if not name:
+            raise ValueError("name must not be empty")
+        aliases = list(current.get("aliases", []))
+        if name != current["name"]:
+            aliases = _dedupe([*aliases, current["name"].lower(), name.lower()])
+        sets += ["#name = :name", "aliases = :aliases"]
+        names["#name"] = "name"
+        values.update({":name": name, ":aliases": aliases})
+    if phone is not UNSET:
+        sets.append("phone = :phone")
+        values[":phone"] = (phone or "").strip() or None
+    if not sets:
+        return item_to_customer(current)
+    kwargs: dict[str, Any] = {
+        "Key": {"PK": pk(), "SK": cust_sk(customer_id)},
+        "UpdateExpression": "SET " + ", ".join(sets) + " ADD version :one",
+        "ConditionExpression": "attribute_exists(PK) AND version = :v",
+        "ExpressionAttributeValues": values,
+        "ReturnValues": "ALL_NEW",
+    }
+    if names:
+        kwargs["ExpressionAttributeNames"] = names
+    try:
+        res = table().update_item(**kwargs)
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise ConflictError(f"Customer {customer_id} changed. Farithi try karo.") from exc
+        raise
+    return item_to_customer(res["Attributes"])
+
+
+def _dedupe(names: list[str]) -> list[str]:
+    seen, out = set(), []
+    for n in names:
+        k = n.strip().casefold()
+        if k and k not in seen:
+            seen.add(k)
+            out.append(n.strip())
+    return out
 
 
 # ---------------------------------------------------------------------------

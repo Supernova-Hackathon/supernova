@@ -36,7 +36,8 @@ class DayStockChange(BaseModel):
     base_unit: str
     sold_base: StrictInt = 0
     restocked_base: StrictInt = 0
-    net_base: StrictInt = 0
+    adjusted_base: StrictInt = Field(default=0, description="Stock counts set by hand (Sudharo), signed.")
+    net_base: StrictInt = Field(default=0, description="restocked + adjusted - sold.")
 
 
 class DaySummary(BaseModel):
@@ -133,6 +134,7 @@ def sum_entry_items(day: str, items: list[dict]) -> DayTotals:
     """The day totals made again from the entry items, the same way `commit` and `undo_last` add them.
 
     A normal entry counts +1 and a reversal -1 (it cancels one entry). Its amounts are already negative.
+    A `stock_adjust` entry has no money and counts +1, like any entry.
     """
     sums = dict.fromkeys(TOTAL_FIELDS, 0)
     for item in items:
@@ -170,21 +172,23 @@ def _compare(stored: DayTotals, summed: DayTotals) -> dict[str, tuple[int, int]]
 
 
 def _stock_changes(items: list[dict]) -> list[DayStockChange]:
-    """The net stock change per product. A sale lowers the stock, a restock raises it.
+    """The net stock change per product. A sale lowers the stock, a restock raises it, a stock count
+    set by hand (`adjust`, signed) moves it either way.
 
     The items of a reversal have negative base quantities, so a reversed sale gives the stock back.
     """
     sold: dict[str, int] = {}
     restocked: dict[str, int] = {}
+    adjusted: dict[str, int] = {}
     for item in items:
         for line in item.get("items", []):
             pid, qty = line["productId"], repo._int(line["baseQty"])
-            target = restocked if line["kind"] == "restock" else sold
+            target = {"restock": restocked, "adjust": adjusted}.get(line["kind"], sold)
             target[pid] = target.get(pid, 0) + qty
     changes = []
-    for pid in sorted(set(sold) | set(restocked)):
-        s, r = sold.get(pid, 0), restocked.get(pid, 0)
-        if s == 0 and r == 0:
+    for pid in sorted(set(sold) | set(restocked) | set(adjusted)):
+        s, r, a = sold.get(pid, 0), restocked.get(pid, 0), adjusted.get(pid, 0)
+        if s == 0 and r == 0 and a == 0:
             continue
         product = repo.get_product(pid)
         changes.append(
@@ -194,7 +198,8 @@ def _stock_changes(items: list[dict]) -> list[DayStockChange]:
                 base_unit=product.base_unit if product else "",
                 sold_base=s,
                 restocked_base=r,
-                net_base=r - s,
+                adjusted_base=a,
+                net_base=r + a - s,
             )
         )
     return changes

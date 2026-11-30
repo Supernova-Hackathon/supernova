@@ -13,7 +13,11 @@ const MESSAGES: Record<string, string> = {
   storage_unavailable: 'Data save thai shakyo nahi. Farithi try karo.',
   nothing_to_undo: 'Undo karva mate koi entry nathi.',
   undo_too_old: 'Chhelli entry 5 minute thi juni chhe. Undo nahi thay.',
-  already_reversed: 'Aa entry pehla thi j undo thai chhe.',
+  already_reversed: 'Aa entry pehla thi j cancel ke badlai gai chhe.',
+  validation_error: 'Aa value samjayi nahi. Farithi lakho.',
+  invalid_request: 'Aa value samjayi nahi. Farithi lakho.',
+  not_editable: 'Aa entry badli shakay nahi. Stock tab ma stock set karo.',
+  no_change: 'Stock pehla thi j aatlo chhe. Kai badalvanu nathi.',
   bad_request: 'Aa value samjayi nahi. Farithi lakho.',
   internal_error: 'Kaik khotu thayu. Farithi try karo.',
 }

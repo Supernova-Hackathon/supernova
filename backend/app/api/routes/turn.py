@@ -33,6 +33,7 @@ from app.contracts.errors import (
 from app.contracts.models import (
     Candidate,
     Draft,
+    EntryRef,
     ErrorDetail,
     ExtractedCustomer,
     ExtractionResult,
@@ -43,7 +44,16 @@ from app.ledger import commit as ledger
 from app.ledger import repo, totals
 from app.providers import router as providers
 from app.providers.llm import rules
-from app.understand import clarify, dialog, draft_builder, lexicon, openai_parser, replies, rules_parser
+from app.understand import (
+    clarify,
+    dialog,
+    draft_builder,
+    edit_entry,
+    lexicon,
+    openai_parser,
+    replies,
+    rules_parser,
+)
 from app.understand.normalize import Normalized, normalize, romanize
 
 router = APIRouter(tags=["turn"])
@@ -124,7 +134,35 @@ def _extract(text: str) -> ExtractionResult:
 
 def _working(draft: Draft) -> ExtractionResult:
     """The extraction behind an open draft, with every answer and correction so far."""
-    return dialog.recall(draft.draft_id) or _extract(draft.raw_text)
+    recalled = dialog.recall(draft.draft_id)
+    if recalled is not None:
+        return recalled
+    if draft.replaces_id:  # an edit draft: start again from the stored entry, not its old sentence
+        original = _original(draft)
+        if original is not None:
+            return edit_entry.extraction_from_entry(original)
+    return _extract(draft.raw_text)
+
+
+def _original(draft: Draft) -> dict | None:
+    """The stored entry an edit draft replaces, or None."""
+    if not draft.replaces_id:
+        return None
+    sk = repo.get_draft_replaces_sk(draft.draft_id)
+    item = repo.get_entry_item_by_sk(sk) if sk else None
+    if item is None or item.get("id") != draft.replaces_id:
+        item = repo.find_entry_item(draft.replaces_id)
+    return item
+
+
+def _as_edit(rebuilt: Draft, draft: Draft) -> Draft:
+    """Keep an edit draft an edit draft: `replaces_id` and the preview without the original entry."""
+    if not draft.replaces_id:
+        return rebuilt
+    original = _original(draft)
+    if original is None:
+        return rebuilt.model_copy(update={"replaces_id": draft.replaces_id})
+    return edit_entry.without_original(rebuilt, original)
 
 
 # ---------------------------------------------------------------------------
@@ -140,6 +178,7 @@ def _respond(
     store: str | None,
     stt_provider: str | None = None,
     error: ErrorDetail | None = None,
+    replaces_sk: str | None = None,
 ) -> TurnResponse:
     if extraction is None:
         extraction = dialog.recall(draft.draft_id)
@@ -147,7 +186,7 @@ def _respond(
     say, candidates = _say(decision, draft, extraction, lang)
     draft = draft.model_copy(update={"say": say})
     if store == "put":
-        repo.put_draft(draft, raw_text=draft.raw_text, stt_provider=stt_provider)
+        repo.put_draft(draft, raw_text=draft.raw_text, stt_provider=stt_provider, replaces_sk=replaces_sk)
     elif store == "update":
         repo.update_draft(draft)
     if extraction is not None:
@@ -169,6 +208,7 @@ def _rebuild(draft: Draft, extraction: ExtractionResult, lang: str, *, corrected
     """The draft again from a changed extraction: same id, same raw text, new amounts."""
     rebuilt = draft_builder.build(extraction, draft.raw_text, draft.stt_provider, draft_id=draft.draft_id)
     rebuilt = rebuilt.model_copy(update={"corrected": draft.corrected or corrected})
+    rebuilt = _as_edit(rebuilt, draft)
     return _respond(rebuilt, extraction, lang, store="update")
 
 
@@ -370,6 +410,25 @@ def _typed(field: str, value: int | str) -> Any:
     return value
 
 
+@router.post("/entries/{entry_id}/draft", response_model=TurnResponse)
+def entry_draft(entry_id: str, body: EntryRef) -> TurnResponse:
+    """Open a saved entry as an edit draft: the confirm card with every chip, `replaces_id` set.
+
+    404 not_found (no such entry), 409 already_reversed (a reversal, or already undone or edited),
+    409 not_editable (a stock adjustment). Saving the draft (POST /api/commit or "haan") replaces
+    the entry: `ledger.commit.correct`.
+    """
+    item = repo.get_entry_item(entry_id, body.ts)
+    if item is None:
+        raise NotFoundError(f"Entry {entry_id} not found")
+    ledger.check_editable(item)
+    extraction = edit_entry.extraction_from_entry(item)
+    draft = draft_builder.build(extraction, item["rawText"], "typed")
+    draft = edit_entry.without_original(draft, item)
+    lang = item.get("language") if item.get("language") in replies.FORMS else "gu-Latn"
+    return _respond(draft, extraction, lang, store="put", stt_provider="typed", replaces_sk=item["SK"])
+
+
 # ---------------------------------------------------------------------------
 # Queries — no write
 # ---------------------------------------------------------------------------
@@ -543,7 +602,10 @@ def _confirm(body: TurnRequest, draft: Draft, lang: str) -> TurnResponse:
     if decision.action != "confirm":
         return _respond(draft, working, lang, store=None)
     try:
-        entry = ledger.commit(draft, body.text, body.source)
+        if draft.replaces_id:
+            entry = ledger.correct_draft(draft, body.text, body.source)
+        else:
+            entry = ledger.commit(draft, body.text, body.source)
     except DuplicateError:
         repo.delete_draft(draft.draft_id)
         dialog.forget(draft.draft_id)
@@ -554,11 +616,19 @@ def _confirm(body: TurnRequest, draft: Draft, lang: str) -> TurnResponse:
             return _error("repeat", "error.conflict", "conflict", lang)
         rebuilt = draft_builder.build(working, draft.raw_text, draft.stt_provider, draft_id=draft.draft_id)
         rebuilt = rebuilt.model_copy(update={"corrected": draft.corrected})
+        rebuilt = _as_edit(rebuilt, draft)
+        replaces_sk = repo.get_draft_replaces_sk(draft.draft_id) if draft.replaces_id else None
         repo.delete_draft(draft.draft_id)
         return _respond(rebuilt, working, lang, store="put", stt_provider=draft.stt_provider,
-                        error=ErrorDetail(code="conflict", message=replies.say("error.conflict", lang)))
+                        error=ErrorDetail(code="conflict", message=replies.say("error.conflict", lang)),
+                        replaces_sk=replaces_sk)
     except (MissingFieldsError, NotConfirmedError):
         return _respond(draft, working, lang, store=None)
+    except UndoNotAllowedError as exc:
+        # An edit of an entry that was undone or edited meanwhile: this draft can never be saved.
+        repo.delete_draft(draft.draft_id)
+        dialog.forget(draft.draft_id)
+        return _error("cancelled", f"error.{exc.code}", exc.code, lang)
     except KhataError as exc:
         return _error("repeat", "error.expired", exc.code, lang)
 

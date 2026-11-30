@@ -270,6 +270,19 @@
       "default": false,
       "title": "Corrected",
       "type": "boolean"
+    },
+    "replaces_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set when this draft edits a saved entry: the id of that entry.",
+      "title": "Replaces Id"
     }
   },
   "required": [

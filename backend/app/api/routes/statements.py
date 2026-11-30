@@ -60,6 +60,8 @@ class StatementEntry(BaseModel):
     credit_paise: StrictInt
     mode: Mode | None = None
     reverses_id: str | None = None
+    replaces_id: str | None = None  # a corrected copy: the entry it replaces
+    replaced_by: str | None = None  # undone or edited: the reversal that cancels it
 
 
 class StatementResponse(BaseModel):
@@ -116,6 +118,7 @@ def statement(token: str) -> StatementResponse:
             StatementEntry(
                 id=e.id, ts=e.ts, type=e.type, items=e.items, cash_paise=e.cash_paise,
                 credit_paise=e.credit_paise, mode=e.mode, reverses_id=e.reverses_id,
+                replaces_id=e.replaces_id, replaced_by=e.replaced_by,
             )
             for e in entries
         ],

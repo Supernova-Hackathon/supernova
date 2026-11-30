@@ -46,6 +46,25 @@ again. The key is used only by the backend.
 - "Amit bhai e 1000 jama karavya."
 - "Ramesh bhai nu ketlu baaki chhe?"
 - "Aaj no total hisaab bataavo."
+- "Mohan ko 2 packet biscuit udhaar diya." → no language to pick: the app hears Hindi and answers in Hindi
+
+## No language picker
+
+Speak Gujarati, Hindi, English or a mix. The server works out the language of every sentence and
+answers in it. With an OpenAI key, speech-to-text detects the language on its own. Without a key, the
+browser's speech engine must be told a language before it listens, so it follows the language of your
+last sentence (Gujarati at first). If it mishears, a small "badlo" link under the mic switches it. It is
+never required.
+
+## Fix any mistake
+
+Every saved record can be corrected:
+
+- **Entries** (on Aaj and in a customer's Khata): tap **Badlo**, tap the wrong value on the card, then
+  save. The old entry is cancelled and a corrected copy is saved in one write. The balance, stock and day
+  totals move together. The old entry stays in the history, struck through as "Badlayu".
+- **Customers**: change the name or phone. The old name still works by voice.
+- **Stock**: set the real count after counting. The difference is saved as a "Stock sudharo" entry.
 
 ## What it deliberately does not do
 

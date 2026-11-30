@@ -1,36 +1,50 @@
 import type { DaySummary } from '../api/types'
 import { rupees } from '../format'
+import Icon, { type IconName } from './Icon'
 
 /**
- * The five day totals as large tiles (C4.3). Person A computes every total; the tiles only show them.
- * If the server says the totals do not match the entries, the tiles say so instead of showing them.
+ * The day totals (C4.3): one hero card for the money received, then four tiles. Person A computes every
+ * total; the tiles only show them. If the server says the totals do not match the entries, the tiles say
+ * so instead of showing them.
  */
 export default function DayTiles({ summary }: { summary: DaySummary }) {
   if (!summary.totals_match) {
     return (
-      <p role="alert" className="rounded-xl border-2 border-red-600 bg-red-50 p-3 text-lg text-red-900">
+      <p role="alert" className="flex items-start gap-2 rounded-2xl border-2 border-red-600 bg-red-50 p-4 text-lg text-red-900">
+        <Icon name="alert" className="mt-0.5 size-6 shrink-0" />
         Aaj na total entries sathe malta nathi. Admin ne kaho.
       </p>
     )
   }
-  const tiles: { label: string; value: string; tone: string }[] = [
-    { label: 'Cash', value: rupees(summary.cash_paise), tone: 'text-green-800' },
-    { label: 'UPI', value: rupees(summary.upi_paise), tone: 'text-green-800' },
-    { label: 'Udhaar aapyu', value: rupees(summary.credit_given_paise), tone: 'text-red-800' },
-    { label: 'Udhaar aavyu', value: rupees(summary.credit_collected_paise), tone: 'text-teal-800' },
-    { label: 'Entries', value: String(summary.txn_count), tone: 'text-stone-900' },
+  const tiles: { label: string; value: string; tone: string; icon: IconName; bg: string }[] = [
+    { label: 'Cash', value: rupees(summary.cash_paise), tone: 'text-green-800', icon: 'rupee', bg: 'bg-green-50 text-green-700' },
+    { label: 'UPI', value: rupees(summary.upi_paise), tone: 'text-green-800', icon: 'phone', bg: 'bg-green-50 text-green-700' },
+    { label: 'Udhaar aapyu', value: rupees(summary.credit_given_paise), tone: 'text-red-800', icon: 'arrow-up', bg: 'bg-red-50 text-red-700' },
+    { label: 'Udhaar aavyu', value: rupees(summary.credit_collected_paise), tone: 'text-brand-800', icon: 'arrow-down', bg: 'bg-brand-50 text-brand-700' },
   ]
   return (
-    <dl className="grid grid-cols-2 gap-2 print:grid-cols-5 print:gap-1">
-      {tiles.map((t, i) => (
-        <div
-          key={t.label}
-          className={`rounded-xl border border-stone-200 bg-white p-3 print:p-2 ${i === tiles.length - 1 ? 'col-span-2 print:col-span-1' : ''}`}
-        >
-          <dt className="text-sm text-stone-600">{t.label}</dt>
-          <dd className={`text-2xl font-bold tabular-nums print:text-lg ${t.tone}`}>{t.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-2">
+      <div className="card relative overflow-hidden bg-gradient-to-br from-brand-700 to-brand-600 p-5 text-white print:border print:bg-none print:text-stone-900">
+        <span aria-hidden="true" className="absolute -right-8 -top-10 size-32 rounded-full bg-white/10 print:hidden" />
+        <p className="text-base text-brand-100 print:text-stone-600">Aaj na malya (Cash + UPI)</p>
+        <p className="text-4xl font-extrabold tabular-nums">{rupees(summary.received_paise)}</p>
+        <p className="mt-1 text-base text-brand-100 print:text-stone-600">
+          {summary.txn_count} {summary.txn_count === 1 ? 'entry' : 'entries'}
+        </p>
+      </div>
+      <dl className="grid grid-cols-2 gap-2 print:grid-cols-4 print:gap-1">
+        {tiles.map((t) => (
+          <div key={t.label} className="card flex items-center gap-2.5 p-3 print:p-2">
+            <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-xl print:hidden ${t.bg}`}>
+              <Icon name={t.icon} className="size-5" />
+            </span>
+            <div className="min-w-0">
+              <dt className="text-sm leading-tight text-stone-600">{t.label}</dt>
+              <dd className={`text-xl font-bold tabular-nums print:text-lg ${t.tone}`}>{t.value}</dd>
+            </div>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }

@@ -1,0 +1,36 @@
+{
+  "additionalProperties": false,
+  "description": "PATCH /api/customers/{id}. A field left out stays as it is; `phone: null` or \"\" clears it.",
+  "properties": {
+    "name": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Name"
+    },
+    "phone": {
+      "anyOf": [
+        {
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s()]*$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Phone"
+    }
+  },
+  "title": "CustomerUpdate",
+  "type": "object"
+}

@@ -57,3 +57,17 @@ class UndoTooOldError(UndoNotAllowedError):
 
 class AlreadyReversedError(UndoNotAllowedError):
     code = "already_reversed"
+
+
+class NotEditableError(KhataError):
+    """The entry cannot be edited as a draft (a stock adjustment: set the stock again instead)."""
+
+    code = "not_editable"
+    http_status = 409
+
+
+class NoChangeError(KhataError):
+    """A stock count set to the count it already has. Nothing is written."""
+
+    code = "no_change"
+    http_status = 400

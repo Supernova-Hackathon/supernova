@@ -1,26 +1,33 @@
 import type { DaySummary } from '../api/types'
 import { speak } from '../voice/browserTts'
+import { replyForm } from '../voice/language'
 import { dayText } from '../voice/phrases'
+import Icon from './Icon'
 
-/** "Bolo" speaks the day summary (C4.3); Print opens the print dialog with the print style sheet. */
+/**
+ * Two round buttons for the page header. "Sambhlavo" reads the day summary aloud (C4.3), in the language
+ * the shopkeeper last spoke; Print opens the print dialog with the print style sheet.
+ */
 export default function DayActions({ summary }: { summary: DaySummary | null }) {
   return (
-    <div className="flex gap-2 print:hidden">
+    <>
       <button
         type="button"
         disabled={!summary}
-        onClick={() => summary && void speak(dayText(summary, 'gu-Latn'), 'gu-Latn')}
-        className="btn min-h-12 flex-1 bg-teal-700 text-white disabled:bg-stone-300"
+        onClick={() => {
+          if (!summary) return
+          const language = replyForm()
+          void speak(dayText(summary, language), language)
+        }}
+        aria-label="Hisaab sambhlavo"
+        title="Hisaab sambhlavo"
+        className="icon-btn text-brand-800"
       >
-        Bolo
+        <Icon name="speaker" />
       </button>
-      <button
-        type="button"
-        onClick={() => window.print()}
-        className="btn min-h-12 flex-1 border-2 border-teal-700 bg-white text-teal-800"
-      >
-        Print
+      <button type="button" onClick={() => window.print()} aria-label="Print" title="Print" className="icon-btn">
+        <Icon name="print" />
       </button>
-    </div>
+    </>
   )
 }

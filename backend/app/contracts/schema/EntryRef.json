@@ -1,0 +1,16 @@
+{
+  "additionalProperties": false,
+  "description": "Points at a saved entry. `ts` is the entry's own `ts`, exactly as the API returned it.",
+  "properties": {
+    "ts": {
+      "minLength": 1,
+      "title": "Ts",
+      "type": "string"
+    }
+  },
+  "required": [
+    "ts"
+  ],
+  "title": "EntryRef",
+  "type": "object"
+}

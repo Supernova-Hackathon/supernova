@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { commit, editDraft, getStatus, transcribe, turn, undo } from '../api/client'
 import { messageFor } from '../api/messages'
-import type { Candidate, CommitResult, Draft, Language, SttProvider, TurnRequest, TurnResponse } from '../api/types'
+import type { Candidate, CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
+import Icon from '../components/Icon'
 import MicButton, { type MicState } from '../components/MicButton'
-import Page from '../components/Page'
 import Transcript from '../components/Transcript'
 import { paiseFromInput, qtyFromBase } from '../format'
 import { productWord, useProducts } from '../hooks/useProducts'
@@ -12,19 +12,19 @@ import { useStatus } from '../hooks/useStatus'
 import { STT_LABEL } from '../labels'
 import { listenOnce, SttError, type Listening } from '../voice/browserStt'
 import { isMuted, setMuted, speak, stopSpeaking } from '../voice/browserTts'
+import {
+  noteDetected,
+  onSpeechLangChange,
+  replyForm,
+  setSpeechLang,
+  speechLang,
+  SPEECH_LANG_LABEL,
+  SPEECH_LANG_NAME,
+  SPEECH_LANGS,
+  type SpeechLang,
+} from '../voice/language'
 import { savedText, undoneText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
-
-export type Lang = 'gu' | 'hi' | 'en'
-
-/** The chip language as BCP 47, for /api/transcribe. */
-const SPEECH_LANG: Record<Lang, string> = { gu: 'gu-IN', hi: 'hi-IN', en: 'en-IN' }
-
-/**
- * The chip language as a reply form: the language_hint of /api/turn (B's _language() takes only the four
- * forms) and the language of text the browser speaks itself (C4.2).
- */
-const CHIP_FORM: Record<Lang, Language> = { gu: 'gu-Latn', hi: 'hi', en: 'en' }
 
 /** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
 const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
@@ -51,13 +51,17 @@ const BROWSER_STT_MESSAGE: Record<string, string | null> = {
   aborted: null,
 }
 
-const LANGS: { id: Lang; label: string }[] = [
-  { id: 'gu', label: 'ગુજરાતી' },
-  { id: 'hi', label: 'हिन्दी' },
-  { id: 'en', label: 'English' },
-]
+/** Browser speech below this confidence offers the other languages (a mishearing is often the language). */
+const LOW_CONFIDENCE = 0.5
 
-type Notice = { kind: 'ok' | 'info' | 'error'; text: string }
+/** Sentences to try, in the learned language. A tap puts one in the text box. */
+const EXAMPLES: Record<SpeechLang, string[]> = {
+  'gu-IN': ['Ramesh bhai ne 450 rupiya aapya', 'Mohan ne 2 box biscuit udhaar', 'Aaj no hisaab bataavo'],
+  'hi-IN': ['Ramesh ne 500 rupaye diye', 'Mohan ko 2 packet biscuit udhaar diya', 'Aaj ka hisaab batao'],
+  'en-IN': ['Amit paid 1000 cash', 'Ramesh bhai nu ketlu baaki chhe?', 'Aaj no total hisaab'],
+}
+
+type Notice = { kind: 'ok' | 'info' | 'error'; text: string; offerLangs?: boolean }
 
 /** A question that Person B answers best with a tap: which customer, or a new customer. */
 type Choice = { kind: 'choose'; candidates: Candidate[] } | { kind: 'new_customer' }
@@ -66,13 +70,24 @@ type Choice = { kind: 'choose'; candidates: Candidate[] } | { kind: 'new_custome
 const UNDO_MS = 5 * 60 * 1000
 
 const NOTICE_STYLE: Record<Notice['kind'], string> = {
-  ok: 'border-green-600 bg-green-50 text-green-900',
-  info: 'border-stone-300 bg-white text-stone-800',
-  error: 'border-red-600 bg-red-50 text-red-900',
+  ok: 'border-green-200 bg-green-50 text-green-900',
+  info: 'border-stone-200 bg-white text-stone-800',
+  error: 'border-red-200 bg-red-50 text-red-900',
 }
 
+const NOTICE_ICON = { ok: 'check', info: 'sparkle', error: 'alert' } as const
+
+const MIC_HINT: Record<MicState, string> = {
+  idle: 'Tap karo ane bolo',
+  listening: 'Sambhalu chhu… bolo',
+  thinking: 'Samjhi rahyo chhu…',
+}
+
+const TODAY = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
+
 export default function Bolo() {
-  const [lang, setLang] = useState<Lang>('gu')
+  const [lang, setLang] = useState<SpeechLang>(speechLang())
+  const [langOpen, setLangOpen] = useState(false)
   const [mic, setMic] = useState<MicState>('idle')
   const [text, setText] = useState('')
   const [transcript, setTranscript] = useState<{ text: string; source: SttProvider | null; lang?: string }>({
@@ -94,8 +109,9 @@ export default function Bolo() {
   const [undoOpen, setUndoOpen] = useState(false)
   const [undoing, setUndoing] = useState(false)
   const undoTimer = useRef<number | undefined>(undefined)
-  // The language of the last reply, for the text the browser speaks itself.
-  const replyLang = useRef<Language | null>(null)
+
+  // The learned language changes when the server detects a sentence in another language.
+  useEffect(() => onSpeechLangChange(setLang), [])
 
   /** Show the Undo button for 5 minutes from now. */
   const openUndo = () => {
@@ -133,8 +149,8 @@ export default function Bolo() {
   }, [])
 
   /** No server speech: focus the text box. C4.1 adds browser speech here. */
-  const useTextBox = (message?: string) => {
-    if (message) setNotice({ kind: 'error', text: message })
+  const useTextBox = (message?: string, offerLangs = false) => {
+    if (message) setNotice({ kind: 'error', text: message, offerLangs })
     inputRef.current?.focus()
   }
 
@@ -142,6 +158,7 @@ export default function Bolo() {
   const onMic = async () => {
     // A mic tap stops the voice at once (C4.2).
     stopSpeaking()
+    setLangOpen(false)
     if (mic === 'thinking') return
     if (mic === 'listening') {
       // Second tap: stop. Browser speech keeps what it heard.
@@ -172,13 +189,14 @@ export default function Bolo() {
   }
 
   /**
-   * Browser speech (C4.1): listen in the chip language, show the text while the shopkeeper speaks, then
+   * Browser speech (C4.1): listen in the learned language, show the text while the shopkeeper speaks, then
    * send the final text to /api/turn as voice from the browser. `prompt` is shown while it listens.
+   * `inLang` listens in another language once (the "try another language" buttons).
    */
-  const listenInBrowser = async (prompt?: string) => {
+  const listenInBrowser = async (prompt?: string, inLang?: SpeechLang) => {
     if (listening.current) return
-    const speechLang = SPEECH_LANG[lang]
-    const l = listenOnce(speechLang, (interim) => setTranscript({ text: interim, source: 'browser', lang: speechLang }))
+    const heardLang = inLang ?? speechLang()
+    const l = listenOnce(heardLang, (interim) => setTranscript({ text: interim, source: 'browser', lang: heardLang }))
     listening.current = l
     setMic('listening')
     setNotice(prompt ? { kind: 'info', text: prompt } : null)
@@ -187,17 +205,22 @@ export default function Bolo() {
       listening.current = null
       setMic('thinking')
       setNotice(null)
-      setTranscript({ text: heard.text, source: 'browser', lang: speechLang })
+      setTranscript({ text: heard.text, source: 'browser', lang: heardLang })
       await sendTurn({
         text: heard.text,
-        language_hint: CHIP_FORM[lang],
+        language_hint: replyForm(),
         source: 'voice',
         stt_provider: 'browser',
         stt_confidence: heard.confidence,
       })
+      // A low confidence is often the wrong language: offer the others, without asking first.
+      if (heard.confidence !== null && heard.confidence < LOW_CONFIDENCE) {
+        setNotice((n) => (n?.kind === 'ok' ? n : { kind: n?.kind ?? 'info', text: n?.text ?? 'Barabar samjayu?', offerLangs: true }))
+      }
     } catch (err) {
-      const message = BROWSER_STT_MESSAGE[err instanceof SttError ? err.kind : 'failed']
-      if (message) useTextBox(message)
+      const kind = err instanceof SttError ? err.kind : 'failed'
+      const message = BROWSER_STT_MESSAGE[kind]
+      if (message) useTextBox(message, kind === 'no_speech' || kind === 'failed')
       else setNotice(null)
     } finally {
       listening.current = null
@@ -214,7 +237,8 @@ export default function Bolo() {
     let handedToBrowser = false
     try {
       const rec = await s.stop()
-      const res = await transcribe(rec.blob, SPEECH_LANG[lang], rec.durationMs)
+      // No language hint: the server's speech model detects the language itself.
+      const res = await transcribe(rec.blob, undefined, rec.durationMs)
       if (res.use_browser) {
         // The server could not transcribe (no key, timeout, provider error). The recorded audio cannot go
         // to browser speech, so ask once more and listen in the browser (C4.1); else the text box.
@@ -234,10 +258,10 @@ export default function Bolo() {
         setNotice({ kind: 'error', text: NOT_HEARD })
         return
       }
-      setTranscript({ text: res.text, source: 'openai', lang: langAttr(res.language) ?? SPEECH_LANG[lang] })
+      setTranscript({ text: res.text, source: 'openai', lang: langAttr(res.language) })
       await sendTurn({
         text: res.text,
-        language_hint: CHIP_FORM[lang],
+        language_hint: replyForm(),
         source: 'voice',
         stt_provider: 'openai',
         stt_confidence: res.confidence ?? null,
@@ -270,8 +294,9 @@ export default function Bolo() {
 
   /** Show the answer of POST /api/turn and speak its `say` (C4.2). Person B decides the action. */
   const showTurn = (res: TurnResponse) => {
+    // The server detected the language of the sentence: the mic listens in it next time.
+    noteDetected(res.language)
     void speak(res.say, res.language)
-    replyLang.current = res.language
     // Buttons for "which customer?" when there is a draft to put the answer in (the edit route).
     setChoice(
       res.action === 'choose' && res.draft && res.candidates.length
@@ -312,13 +337,13 @@ export default function Bolo() {
     if (!typed || sending) return
     setTranscript({ text: typed, source: 'typed' })
     setText('')
-    await sendTurn({ text: typed, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' })
+    await sendTurn({ text: typed, language_hint: replyForm(), source: 'typed', stt_provider: 'typed' })
   }
 
   /** A changed transcript is a new sentence: it gives a new card (C3.4). */
   const onResend = async (changed: string) => {
     setTranscript({ text: changed, source: 'typed' })
-    await sendTurn({ text: changed, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' }, false)
+    await sendTurn({ text: changed, language_hint: replyForm(), source: 'typed', stt_provider: 'typed' }, false)
   }
 
   /** Confirm and Save: one tap, one commit. The button stays disabled until the answer arrives. */
@@ -329,12 +354,11 @@ export default function Bolo() {
     try {
       const result = await commit({ draft_id: draft.draft_id, confirm_text: 'tap:save', source: 'typed' })
       // Speak the stored result from the response, never the draft (C4.2, PLAN.md section 7).
-      const language = draft.language ?? CHIP_FORM[lang]
+      const language = draft.language ?? replyForm()
       const spoken = savedText(result.customer, language)
       setDraft(null)
       setNotice({ kind: 'ok', text: [spoken, ...stockLines(result)].join(' ') })
       void speak(spoken, language)
-      replyLang.current = language
       openUndo()
       reloadProducts()
     } catch (err) {
@@ -352,7 +376,7 @@ export default function Bolo() {
     setUndoing(true)
     try {
       const result = await undo({ confirm_text: 'tap:undo', source: 'typed' })
-      const language = replyLang.current ?? CHIP_FORM[lang]
+      const language = replyForm()
       const spoken = undoneText(result.customer, language)
       setUndoOpen(false)
       setNotice({ kind: 'info', text: [spoken, ...stockLines(result)].join(' ') })
@@ -372,21 +396,10 @@ export default function Bolo() {
    */
   const onFieldEdit = async (field: string, typed: string) => {
     if (!draft || sending) return
-    // The route takes paise for an amount and a whole count for a quantity (B3.2).
-    let value: number | string = typed
-    if (field === 'payment.amount_paise') {
-      const paise = paiseFromInput(typed)
-      if (paise === null) {
-        setNotice({ kind: 'error', text: 'Aa rakam samjayi nahi. Fakt aankda lakho, jem ke 850.' })
-        return
-      }
-      value = paise
-    } else if (field.endsWith('.qty')) {
-      if (!/^\d+$/.test(typed)) {
-        setNotice({ kind: 'error', text: 'Fakt aakho aankdo lakho, jem ke 2.' })
-        return
-      }
-      value = Number(typed)
+    const value = fieldValue(field, typed)
+    if (value === null) {
+      setNotice({ kind: 'error', text: fieldError(field) })
+      return
     }
     setSending(true)
     try {
@@ -417,7 +430,7 @@ export default function Bolo() {
     setChoice(null)
     const word = yes ? 'haan' : 'na'
     setTranscript({ text: word, source: 'typed' })
-    await sendTurn({ text: word, language_hint: CHIP_FORM[lang], source: 'typed', stt_provider: 'typed' })
+    await sendTurn({ text: word, language_hint: replyForm(), source: 'typed', stt_provider: 'typed' })
   }
 
   /** Edit: put the original text in the text box to change and send again. Tap a chip for one field. */
@@ -427,26 +440,79 @@ export default function Bolo() {
     inputRef.current?.focus()
   }
 
+  /** The optional language switch: set the learned language, and listen again in it after a miss. */
+  const pickLang = (l: SpeechLang, listenNow: boolean) => {
+    setSpeechLang(l)
+    setLangOpen(false)
+    if (listenNow && hasSpeechApi() && mic === 'idle') void listenInBrowser(undefined, l)
+    else setNotice(null)
+  }
+
+  const serverSpeech = status?.stt.active === 'openai'
+  const busy = sending || saving || mic !== 'idle'
+  const hasCard = !!draft
+
   return (
-    <Page title="Bolo">
-      <div className="flex items-start justify-between gap-2">
-        <p className="text-xl font-semibold text-teal-800">Namaste! Aaj no hisaab sharu kariye?</p>
-        <button
-          type="button"
-          onClick={toggleMute}
-          aria-pressed={!muted}
-          className="min-h-11 shrink-0 rounded-full border border-stone-300 bg-white px-3 text-sm text-stone-700"
-        >
-          {muted ? 'Awaaj bandh' : 'Awaaj chalu'}
-        </button>
+    <section className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pb-6 pt-4">
+      {/* The greeting band. */}
+      <header className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-700 to-brand-600 px-5 pb-5 pt-4 text-white shadow-lift">
+        <span aria-hidden="true" className="absolute -right-10 -top-12 size-40 rounded-full bg-white/10" />
+        <span aria-hidden="true" className="absolute -bottom-16 right-16 size-32 rounded-full bg-saffron-400/20" />
+        <div className="relative flex items-start justify-between gap-3">
+          <div>
+            <p className="text-base text-brand-100">{TODAY.format(new Date())}</p>
+            <h1 className="text-[1.65rem] font-extrabold leading-tight">Namaste!</h1>
+            <p className="mt-1 text-lg text-brand-50">Bolo, ane hisaab lakhai jase.</p>
+          </div>
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-pressed={!muted}
+            aria-label={muted ? 'Awaaj bandh — chalu karo' : 'Awaaj chalu — bandh karo'}
+            className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 active:scale-95"
+          >
+            <Icon name={muted ? 'speaker-off' : 'speaker'} />
+          </button>
+        </div>
+      </header>
+
+      {/* The mic: the main thing on the screen. It gets smaller while a card waits for a decision. */}
+      <div className={`flex flex-col items-center ${hasCard ? 'order-3 gap-2 pt-1' : 'gap-4 pt-6'}`}>
+        <MicButton state={mic} onPress={onMic} compact={hasCard} />
+        <p aria-live="polite" className={`font-bold ${hasCard ? 'text-lg' : 'text-xl'} ${mic === 'listening' ? 'text-red-700' : 'text-stone-800'}`}>
+          {MIC_HINT[mic]}
+        </p>
+        <LanguagePill
+          serverSpeech={serverSpeech}
+          lang={lang}
+          open={langOpen}
+          onToggle={() => setLangOpen((o) => !o)}
+          onPick={(l) => pickLang(l, false)}
+        />
       </div>
 
       {notice && (
         <div
           role={notice.kind === 'error' ? 'alert' : 'status'}
-          className={`flex flex-col gap-2 rounded-xl border-2 p-3 text-lg ${NOTICE_STYLE[notice.kind]}`}
+          className={`order-1 flex animate-pop-in flex-col gap-3 rounded-2xl border p-4 text-lg shadow-card ${NOTICE_STYLE[notice.kind]}`}
         >
-          <p>{notice.text}</p>
+          <p className="flex items-start gap-2">
+            <Icon name={NOTICE_ICON[notice.kind]} className="mt-0.5 size-6 shrink-0" />
+            <span>{notice.text}</span>
+          </p>
+          {notice.offerLangs && !serverSpeech && hasSpeechApi() && (
+            <div className="flex flex-col gap-2">
+              <p className="text-base text-stone-600">Bija bhasha ma farithi bolo:</p>
+              <div className="flex flex-wrap gap-2">
+                {SPEECH_LANGS.filter((l) => l !== lang).map((l) => (
+                  <button key={l} type="button" onClick={() => pickLang(l, true)} className="chip-off">
+                    <Icon name="mic" className="size-5" />
+                    {SPEECH_LANG_LABEL[l]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {choice?.kind === 'choose' && (
             <div className="flex flex-wrap gap-2">
               {choice.candidates.map((c) => (
@@ -455,8 +521,9 @@ export default function Bolo() {
                   type="button"
                   onClick={() => void onChoose(c)}
                   disabled={sending}
-                  className="btn min-h-12 border-2 border-teal-700 bg-white text-teal-800 disabled:opacity-50"
+                  className="btn-secondary min-h-12"
                 >
+                  <Icon name="user" className="size-5" />
                   {c.name}
                 </button>
               ))}
@@ -464,20 +531,11 @@ export default function Bolo() {
           )}
           {choice?.kind === 'new_customer' && (
             <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => void onNewCustomer(true)}
-                disabled={sending}
-                className="btn min-h-12 bg-teal-700 text-white disabled:opacity-50"
-              >
+              <button type="button" onClick={() => void onNewCustomer(true)} disabled={sending} className="btn-primary min-h-12">
+                <Icon name="plus" className="size-5" />
                 Haan, navo grahak
               </button>
-              <button
-                type="button"
-                onClick={() => void onNewCustomer(false)}
-                disabled={sending}
-                className="btn min-h-12 border-2 border-stone-400 bg-white text-stone-700 disabled:opacity-50"
-              >
+              <button type="button" onClick={() => void onNewCustomer(false)} disabled={sending} className="btn-ghost min-h-12">
                 Na
               </button>
             </div>
@@ -490,6 +548,7 @@ export default function Bolo() {
               aria-busy={undoing}
               className="btn min-h-12 self-start border-2 border-green-700 bg-white text-green-800 disabled:opacity-50"
             >
+              <Icon name="undo" className="size-5" />
               {undoing ? 'Undo…' : 'Undo'}
             </button>
           )}
@@ -497,73 +556,154 @@ export default function Bolo() {
       )}
 
       {/* The original text, as typed or as heard, above the card. */}
-      <Transcript
-        text={transcript.text || draft?.raw_text || ''}
-        source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
-        lang={transcript.lang}
-        onResend={onResend}
-        busy={sending || saving || mic !== 'idle'}
-      />
+      {(transcript.text || draft?.raw_text) && (
+        <div className="order-2">
+          <Transcript
+            text={transcript.text || draft?.raw_text || ''}
+            source={STT_LABEL[transcript.source ?? draft?.stt_provider ?? 'typed']}
+            lang={transcript.lang}
+            onResend={onResend}
+            busy={busy}
+          />
+        </div>
+      )}
       {draft && (
-        <ConfirmCard
-          draft={draft}
-          products={products}
-          onSave={onSave}
-          onEdit={onEdit}
-          saving={saving}
-          onFieldEdit={onFieldEdit}
-          editing={sending}
-        />
+        <div className="order-2 animate-pop-in">
+          <ConfirmCard
+            draft={draft}
+            products={products}
+            onSave={onSave}
+            onEdit={onEdit}
+            saving={saving}
+            onFieldEdit={onFieldEdit}
+            editing={sending}
+          />
+        </div>
       )}
 
-      <div className="flex justify-center py-4">
-        <MicButton state={mic} onPress={onMic} />
-      </div>
+      {/* Ideas to try, while nothing else is on the screen. */}
+      {!hasCard && !transcript.text && (
+        <div className="order-4 flex flex-col gap-2">
+          <p className="section-title text-center">Aavu kaik bolo</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            {EXAMPLES[lang].map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setText(ex)
+                  inputRef.current?.focus()
+                }}
+                className="rounded-full border border-saffron-200 bg-saffron-50 px-4 py-2 text-base text-saffron-900 transition hover:bg-saffron-100 active:scale-[0.98]"
+              >
+                “{ex}”
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* The text box is the fallback when speech fails. It is always visible (C1.4). */}
-      <form onSubmit={onSend} className="flex gap-2">
-        <label htmlFor="bolo-text" className="sr-only">
-          Type the entry
+      <form onSubmit={onSend} className="order-5 flex flex-col gap-1.5 pt-2">
+        <label htmlFor="bolo-text" className="flex items-center gap-1.5 text-base font-semibold text-stone-600">
+          <Icon name="keyboard" className="size-5" />
+          Athva lakhi ne mokalo
         </label>
-        <input
-          id="bolo-text"
-          ref={inputRef}
-          type="text"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Ramesh bhai ne 450 rupiya…"
-          autoComplete="off"
-          enterKeyHint="send"
-          className="min-h-14 min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-lg"
-        />
-        <button
-          type="submit"
-          disabled={!text.trim() || sending}
-          aria-busy={sending}
-          className="btn min-h-14 bg-teal-700 text-white disabled:bg-stone-300"
-        >
-          Send
-        </button>
-      </form>
-
-      <div role="radiogroup" aria-label="Language" className="flex flex-wrap justify-center gap-2">
-        {LANGS.map((l) => (
+        <div className="flex gap-2">
+          <input
+            id="bolo-text"
+            ref={inputRef}
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Ramesh bhai ne 450 rupiya…"
+            autoComplete="off"
+            enterKeyHint="send"
+            className="field"
+          />
           <button
-            key={l.id}
-            type="button"
-            role="radio"
-            aria-checked={lang === l.id}
-            onClick={() => setLang(l.id)}
-            className={`min-h-12 rounded-full border px-4 text-lg ${
-              lang === l.id ? 'border-teal-700 bg-teal-700 text-white' : 'border-stone-300 bg-white text-stone-700'
-            }`}
+            type="submit"
+            disabled={!text.trim() || sending}
+            aria-busy={sending}
+            aria-label="Send"
+            className="btn-primary min-h-14 shrink-0 px-4"
           >
-            {l.label}
+            <Icon name="send" />
           </button>
-        ))}
-      </div>
-    </Page>
+        </div>
+      </form>
+    </section>
   )
+}
+
+/**
+ * The language the mic listens in. With server speech (OpenAI) any language works by itself. With
+ * browser speech the mic follows the last sentence; the switch is there if it mishears, never required.
+ */
+function LanguagePill({
+  serverSpeech,
+  lang,
+  open,
+  onToggle,
+  onPick,
+}: {
+  serverSpeech: boolean
+  lang: SpeechLang
+  open: boolean
+  onToggle: () => void
+  onPick: (l: SpeechLang) => void
+}) {
+  if (serverSpeech) {
+    return (
+      <p className="flex items-center gap-1.5 text-base text-stone-500">
+        <Icon name="globe" className="size-5" />
+        Gujarati, Hindi ke English — koi pan bhasha ma bolo
+      </p>
+    )
+  }
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex min-h-11 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-base text-stone-600 shadow-sm transition hover:bg-stone-50"
+      >
+        <Icon name="globe" className="size-5 text-brand-700" />
+        <span className="sr-only">Mic aa bhasha ma sambhale chhe: </span>
+        <span>
+          {SPEECH_LANG_NAME[lang]} · <span className="font-semibold text-brand-800">badlo</span>
+        </span>
+      </button>
+      {open && (
+        <div role="radiogroup" aria-label="Bhasha" className="flex animate-fade-in flex-wrap justify-center gap-2">
+          {SPEECH_LANGS.map((l) => (
+            <button
+              key={l}
+              type="button"
+              role="radio"
+              aria-checked={l === lang}
+              onClick={() => onPick(l)}
+              className={l === lang ? 'chip-on' : 'chip-off'}
+            >
+              {SPEECH_LANG_LABEL[l]}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The value of a tap-to-edit field: paise for an amount, a whole count for a quantity (B3.2), else text. */
+export function fieldValue(field: string, typed: string): number | string | null {
+  if (field === 'payment.amount_paise' || field.endsWith('.amount_paise')) return paiseFromInput(typed)
+  if (field.endsWith('.qty')) return /^\d+$/.test(typed) ? Number(typed) : null
+  return typed
+}
+
+export function fieldError(field: string): string {
+  return field.endsWith('.qty') ? 'Fakt aakho aankdo lakho, jem ke 2.' : 'Aa rakam samjayi nahi. Fakt aankda lakho, jem ke 850.'
 }
 
 /** The stock read back after the write: "tel: 18 peti." One line for each product of the entry. */

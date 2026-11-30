@@ -27,7 +27,9 @@ export type SttProvider = 'openai' | 'browser' | 'typed'
 export type Source = 'voice' | 'typed'
 export type BaseUnit = 'g' | 'ml' | 'piece'
 export type LineKind = 'payment' | 'credit_sale' | 'cash_sale' | 'restock'
-export type EntryType = 'payment' | 'credit_sale' | 'cash_sale' | 'mixed' | 'restock' | 'reversal'
+/** An entry item kind: a line kind, or `adjust` (a stock count set by hand; amount 0). */
+export type ItemKind = LineKind | 'adjust'
+export type EntryType = 'payment' | 'credit_sale' | 'cash_sale' | 'mixed' | 'restock' | 'reversal' | 'stock_adjust'
 export type Action =
   | 'repeat'
   | 'ask'
@@ -83,6 +85,8 @@ export type Draft = {
   parser: Parser
   language?: Language | null
   corrected?: boolean
+  /** Set when this draft corrects a saved entry: saving it replaces that entry. */
+  replaces_id?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +120,7 @@ export type Product = {
 }
 
 export type EntryItem = {
-  kind: LineKind
+  kind: ItemKind
   product_id: string
   qty: number
   unit: string
@@ -144,6 +148,10 @@ export type Entry = {
   corrected: boolean
   hash: string
   reverses_id?: string | null
+  /** On a corrected copy: the id of the entry it replaced. */
+  replaces_id?: string | null
+  /** Set when a later undo or edit cancelled this entry: the id of the reversing entry. */
+  replaced_by?: string | null
 }
 
 // ---------------------------------------------------------------------------
@@ -208,6 +216,18 @@ export type CommitResult = {
   products: Product[]
 }
 
+/** PATCH /api/customers/{id}. Only the fields that are sent change. */
+export type CustomerUpdate = {
+  name?: string
+  phone?: string | null
+}
+
+/** PUT /api/products/{id}/stock: the new count, in `unit` (default: the product's sale unit). */
+export type StockSet = {
+  qty: number
+  unit?: string
+}
+
 export type UndoRequest = {
   confirm_text?: string
   source?: Source
@@ -235,6 +255,9 @@ export type DayStockChange = {
   base_unit: string
   sold_base: BaseUnits
   restocked_base: BaseUnits
+  /** Stock counts set by hand that day (stock_adjust entries), signed. */
+  adjusted_base: BaseUnits
+  /** restocked + adjusted − sold. */
   net_base: BaseUnits
 }
 
@@ -278,6 +301,9 @@ export type StatementEntry = {
   credit_paise: Paise
   mode?: Mode | null
   reverses_id?: string | null
+  /** On a corrected copy: the id of the entry it replaced. */
+  replaces_id?: string | null
+  replaced_by?: string | null
 }
 
 /** GET /api/s/{token}. */
