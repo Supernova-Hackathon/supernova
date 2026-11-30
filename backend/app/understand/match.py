@@ -23,6 +23,7 @@ from .normalize import strip_honorifics
 MATCH_AT = 85
 LOW_AT = 70
 TIE_WITHIN = 5
+MIN_FUZZY_PRODUCT = 4  # letters; an exact alias of any length still matches
 
 
 @dataclass(frozen=True)
@@ -90,8 +91,20 @@ def match_product(spoken: str) -> MatchResult:
     if entry and entry.kind == "product":
         return MatchResult("match", [Candidate(entry.id, 100)])
     said = lexicon.key(spoken)
+    if len(said) < MIN_FUZZY_PRODUCT:
+        return MatchResult("unknown", [])  # too short to be a spelling slip ("kar", "ka")
+    # Whole-word similarity, not WRatio: WRatio scores a short word that is *part of* an alias, so a
+    # common verb became a product — "karo" (do) scored 77 and "kar" 90 against "sakar" (sugar), and
+    # "Amit bhai ka 1000 rupiya jama karo" turned into a credit sale of sugar. A product slip is a
+    # whole word ("biskitt", "shakkarr"); a customer name keeps WRatio ("Ramesh" in "Ramesh Patel").
     scores = {
-        pid: max(_score(said, a) for a in names)
+        pid: max(_word_score(said, a) for a in names)
         for pid, names in lexicon.aliases("product").items()
     }
     return _decide(scores)
+
+
+def _word_score(a: str, b: str) -> int:
+    if not a or not b:
+        return 0
+    return int(round(fuzz.ratio(a, b)))

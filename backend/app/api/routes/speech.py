@@ -75,13 +75,18 @@ def wav_seconds(audio: bytes) -> float | None:
 
 
 def vocabulary() -> list[str]:
-    """Customer names and product words of the shop. Names and aliases only: never a phone number."""
+    """Product words, then customer names of the shop. Names and aliases only: never a phone number.
+
+    Products come first: a shop has a few products and many customers, and the vocabulary is capped
+    (MAX_VOCABULARY). With customers first, a real customer list filled the cap and no product word
+    (tel, chokha, ખાંડ) ever reached the model.
+    """
     words: list[str] = []
     try:
-        for c in repo.list_customers():
-            words += [c.name, *c.aliases]
         for p in repo.list_products():
             words += [p.name, *p.aliases]
+        for c in repo.list_customers():
+            words += [c.name, *c.aliases]
     except Exception as exc:  # noqa: BLE001 — no vocabulary is better than no transcript
         log.warning("vocabulary unavailable: %s", type(exc).__name__)
     return words

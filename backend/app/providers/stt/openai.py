@@ -25,11 +25,18 @@ LOW_TOKEN_P = 0.5
 # Send the language chip as the `language` value. A3.3 decides; off until the evaluation shows it helps.
 SEND_LANGUAGE = False
 MAX_VOCABULARY = 60  # names and product words; the prompt stays short
-# No language is sent, so the model detects it. The prompt says that any of the shop's languages, or a
-# mix in one sentence, is normal, and that the words must stay as spoken: never translated.
+# No language is sent, so the model detects it, sentence by sentence and word by word.
+#
+# The prompt is NOT an instruction. A transcription model reads `prompt` as the text that came before
+# the audio and copies its language, script and style (OpenAI: "the prompt should match the audio
+# language"). The old prompt was English instructions ("…do not translate"), which pulled Gujarati and
+# Hindi speech toward English words and Latin letters. This one is a sample of how this shop speaks:
+# Gujarati, Hindi and the English shop words mixed, each in its own script, numbers as digits.
 PROMPT = (
-    "Kirana shop ledger. Speech may be Gujarati, Hindi or English, often mixed in one sentence. "
-    "Write each word in the language it is spoken; do not translate."
+    "Ramesh bhai ne 450 rupiya cash aapya ane 2 peti tel udhaar. "
+    "રમેશભાઈ નું કેટલું બાકી છે? બે પેટી તેલ ઉધાર આપ્યું. પાંચ કિલો ચોખા આવ્યા. "
+    "अमित भाई का 1000 रुपया जमा करो। दो पैकेट बिस्कुट उधार दिए। "
+    "Aaj no total hisaab bataavo."
 )
 
 # language_hint from the browser (BCP 47) → ISO-639-1 for the API.
@@ -96,7 +103,8 @@ def request_args(model: str, vocabulary: list[str], language: str | None) -> dic
     else:
         prompt = PROMPT
         if vocabulary:
-            prompt += " Names and items: " + ", ".join(vocabulary) + "."
+            # The words alone, no English label: the prompt stays in the shop's own languages.
+            prompt += " " + ", ".join(vocabulary) + "."
         args["prompt"] = prompt
         if language:
             args["language"] = language

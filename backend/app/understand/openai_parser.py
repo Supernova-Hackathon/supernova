@@ -117,9 +117,11 @@ def _product_id(item: LlmItem, known: set[str]) -> tuple[str | None, bool]:
     """(product id, uncertain). A listed id is kept; anything else is matched from the words again."""
     if item.product_id in known:
         return item.product_id, False
-    for word in (item.product_id, item.text):
-        if not word:
-            continue
+    # The model's id, then each word of the item as said ("2 peti tel" → "tel"). Word by word: the
+    # product matcher compares whole words, so a phrase never matches as a whole.
+    words = [item.product_id] if item.product_id else []
+    words += normalize(item.text).tokens if item.text else []
+    for word in words:
         hit = match_product(word)
         if hit.status == "match" and hit.candidates[0].id in known:
             return hit.candidates[0].id, item.product_id is not None and item.product_id != hit.candidates[0].id
