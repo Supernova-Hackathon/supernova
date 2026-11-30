@@ -14,11 +14,11 @@ import { useProducts } from '../hooks/useProducts'
 type Filter = 'all' | 'jama' | 'udhaar' | 'vechan' | 'maal'
 
 const FILTERS: { id: Filter; label: string; types: Entry['type'][] }[] = [
-  { id: 'all', label: 'Badhu', types: [] },
-  { id: 'jama', label: 'Jama', types: ['payment', 'mixed'] },
-  { id: 'udhaar', label: 'Udhaar', types: ['credit_sale', 'mixed'] },
-  { id: 'vechan', label: 'Vechan', types: ['cash_sale'] },
-  { id: 'maal', label: 'Maal', types: ['restock', 'stock_adjust'] },
+  { id: 'all', label: 'All', types: [] },
+  { id: 'jama', label: 'Payments', types: ['payment', 'mixed'] },
+  { id: 'udhaar', label: 'Credit', types: ['credit_sale', 'mixed'] },
+  { id: 'vechan', label: 'Sales', types: ['cash_sale'] },
+  { id: 'maal', label: 'Stock in', types: ['restock', 'stock_adjust'] },
 ]
 
 /** Today: the totals and each entry of the day, newest first (C4.3). Every entry can be corrected. */
@@ -50,7 +50,7 @@ export default function Aaj() {
 
   return (
     <Page
-      title="Aaj no hisaab"
+      title="Today's accounts"
       subtitle={data?.summary.date}
       actions={<DayActions summary={data?.summary ?? null} />}
     >
@@ -60,7 +60,7 @@ export default function Aaj() {
         <>
           <DayTiles summary={data.summary} />
 
-          <h2 className="mt-2 text-xl font-extrabold">Aaj ni entries</h2>
+          <h2 className="mt-2 text-xl font-extrabold">Today's entries</h2>
           <div role="group" aria-label="Filter" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 print:hidden">
             {FILTERS.map((f) => (
               <button
@@ -78,7 +78,7 @@ export default function Aaj() {
           {shown.length === 0 && (
             <div className="card flex flex-col items-center gap-2 p-6 text-center text-stone-500">
               <Icon name="mic" className="size-8 text-brand-600" />
-              <p>{all.length === 0 ? 'Aaje haju koi entry nathi. Bolo tab ma jai ne bolo.' : 'Aa prakar ni koi entry nathi.'}</p>
+              <p>{all.length === 0 ? 'No entries today yet. Go to the Speak tab to add one.' : 'No entries of this type.'}</p>
             </div>
           )}
           {/* The server sends the entries of the day newest first. An undone or replaced entry is struck
@@ -112,7 +112,7 @@ export default function Aaj() {
             reload()
             reloadProducts()
             setNamesTick((t) => t + 1)
-            show('Entry badlai gai.')
+            show('Entry updated.')
           }}
         />
       )}

@@ -32,10 +32,10 @@ export default function SharePanel({ customerId }: { customerId: string }) {
     if (!link) return
     try {
       await navigator.clipboard.writeText(link.url)
-      setMessage('Link copy thai gai.')
+      setMessage('Link copied.')
     } catch {
       urlRef.current?.select()
-      setMessage('Link select kari chhe. Copy karo.')
+      setMessage('Link selected. Copy it.')
     }
   }
 
@@ -50,7 +50,7 @@ export default function SharePanel({ customerId }: { customerId: string }) {
           className="btn-secondary min-h-12 w-full"
         >
           <Icon name="share" className="size-5" />
-          {busy ? 'Link bane chhe…' : 'Hisaab share karo'}
+          {busy ? 'Creating link…' : 'Share statement'}
         </button>
         {message && <p role="alert" className="text-red-700">{message}</p>}
       </div>

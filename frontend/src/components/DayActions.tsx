@@ -19,8 +19,8 @@ export default function DayActions({ summary }: { summary: DaySummary | null }) 
           const language = replyForm()
           void speak(dayText(summary, language), language)
         }}
-        aria-label="Hisaab sambhlavo"
-        title="Hisaab sambhlavo"
+        aria-label="Read today's summary aloud"
+        title="Read today's summary aloud"
         className="icon-btn text-brand-800"
       >
         <Icon name="speaker" />

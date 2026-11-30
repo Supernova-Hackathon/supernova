@@ -119,7 +119,7 @@ export default function ConfirmCard({ draft, products, onSave, onEdit, saving, s
           <span className="font-semibold text-stone-700">{PARSER_LABEL[draft.parser]}</span>
         </p>
 
-        {onFieldEdit && <p className="text-sm text-stone-500">Koi pan vigat badalva mate tena par tap karo.</p>}
+        {onFieldEdit && <p className="text-sm text-stone-500">Tap any detail to change it.</p>}
 
         <div className="flex flex-col gap-2">
           <button
@@ -175,7 +175,7 @@ function LineText({
   if (line.kind === 'payment') {
     return (
       <>
-        {name} pase thi {amount} malya
+        Received {amount} from {name}
         {line.mode && (
           <>
             {' '}
@@ -212,19 +212,19 @@ function LineText({
     case 'credit_sale':
       return (
         <>
-          {name} ne {goods} udhaar — {amount}
+          {goods} on credit to {name} — {amount}
           {rate}
         </>
       )
     case 'cash_sale':
       return (
         <>
-          {goods} cash ma vechyu — {amount}
+          {goods} sold for cash — {amount}
           {rate}
         </>
       )
     case 'restock':
-      return <>{goods} aavya</>
+      return <>{goods} received</>
   }
 }
 
@@ -234,7 +234,7 @@ function BalanceLine({ draft }: { draft: Draft }) {
   const after = draft.balance_after_paise ?? 0
   return (
     <div className="rounded-xl bg-brand-50 px-3 py-3">
-      <p className="text-sm text-stone-600">Baaki</p>
+      <p className="text-sm text-stone-600">Balance</p>
       <p className="text-2xl font-bold tabular-nums" aria-label="Balance">
         {rupees(draft.customer!.balance_before_paise)}
         {terms.map((l, i) => (
@@ -245,7 +245,7 @@ function BalanceLine({ draft }: { draft: Draft }) {
         ))}{' '}
         = <span className="text-brand-800">{rupees(after)}</span>
       </p>
-      {after < 0 && <p className="text-base text-stone-600">{rupees(Math.abs(after))} advance jama</p>}
+      {after < 0 && <p className="text-base text-stone-600">{rupees(Math.abs(after))} paid in advance</p>}
     </div>
   )
 }

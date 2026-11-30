@@ -5,13 +5,13 @@ import { MODE_LABEL } from '../labels'
 import Icon, { type IconName } from './Icon'
 
 export const TYPE_LABEL: Record<Entry['type'], string> = {
-  payment: 'Jama',
-  credit_sale: 'Udhaar',
-  cash_sale: 'Cash vechan',
-  mixed: 'Jama + Udhaar',
-  restock: 'Maal aavyo',
+  payment: 'Payment',
+  credit_sale: 'Credit sale',
+  cash_sale: 'Cash sale',
+  mixed: 'Payment + Credit',
+  restock: 'Stock received',
   reversal: 'Undo',
-  stock_adjust: 'Stock sudharo',
+  stock_adjust: 'Stock correction',
 }
 
 const TYPE_STYLE: Record<Entry['type'], { icon: IconName; bg: string }> = {
@@ -77,8 +77,8 @@ export default function EntryRow({ entry, products, customerName, showText = tru
         <div className="flex items-baseline justify-between gap-2">
           <span className="min-w-0 font-bold">
             {reversed && <Tag tone="stone">Cancel</Tag>}
-            {replaced && <Tag tone="stone">Badlayu</Tag>}
-            {!struck && entry.replaces_id && <Tag tone="brand">Sudharelu</Tag>}
+            {replaced && <Tag tone="stone">Replaced</Tag>}
+            {!struck && entry.replaces_id && <Tag tone="brand">Corrected</Tag>}
             <span className={struck ? 'line-through' : ''}>{TYPE_LABEL[entry.type]}</span>
             {customerName && <span className="font-normal text-stone-500"> · {customerName}</span>}
           </span>
@@ -104,11 +104,11 @@ export default function EntryRow({ entry, products, customerName, showText = tru
           ))}
           {entry.cash_paise !== 0 && (
             <p className={struck ? '' : 'font-semibold text-green-800'}>
-              Malya {rupees(entry.cash_paise)}
+              Received {rupees(entry.cash_paise)}
               {entry.mode && ` (${MODE_LABEL[entry.mode] ?? entry.mode})`}
             </p>
           )}
-          {entry.credit_paise !== 0 && <p className={struck ? '' : 'font-semibold text-red-800'}>Udhaar {rupees(entry.credit_paise)}</p>}
+          {entry.credit_paise !== 0 && <p className={struck ? '' : 'font-semibold text-red-800'}>Credit {rupees(entry.credit_paise)}</p>}
         </div>
         {(showText && entry.raw_text) || onEdit ? (
           <div className="mt-1 flex items-end justify-between gap-2">
@@ -121,11 +121,11 @@ export default function EntryRow({ entry, products, customerName, showText = tru
               <button
                 type="button"
                 onClick={onEdit}
-                aria-label={`Badlo: ${TYPE_LABEL[entry.type]}${customerName ? `, ${customerName}` : ''}`}
+                aria-label={`Edit: ${TYPE_LABEL[entry.type]}${customerName ? `, ${customerName}` : ''}`}
                 className="flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 text-base font-semibold text-brand-800 transition hover:bg-brand-100 active:scale-95 print:hidden"
               >
                 <Icon name="edit" className="size-4" />
-                Badlo
+                Edit
               </button>
             )}
           </div>

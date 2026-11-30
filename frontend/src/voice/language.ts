@@ -18,7 +18,7 @@ export const SPEECH_LANG_LABEL: Record<SpeechLang, string> = {
   'en-IN': 'English',
 }
 
-/** A short name of each language, written in Gujarati-Latin like the rest of the app. */
+/** A short name of each language, in English like the rest of the app. */
 export const SPEECH_LANG_NAME: Record<SpeechLang, string> = {
   'gu-IN': 'Gujarati',
   'hi-IN': 'Hindi',

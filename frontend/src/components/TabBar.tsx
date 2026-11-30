@@ -4,9 +4,9 @@ export type Tab = 'bolo' | 'aaj' | 'khata' | 'stock' | 'report'
 
 /** Bolo sits in the middle as a raised mic button: the voice is the main way in. */
 export const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'aaj', label: 'Aaj', icon: 'today' },
-  { id: 'khata', label: 'Khata', icon: 'book' },
-  { id: 'bolo', label: 'Bolo', icon: 'mic' },
+  { id: 'aaj', label: 'Today', icon: 'today' },
+  { id: 'khata', label: 'Customers', icon: 'book' },
+  { id: 'bolo', label: 'Speak', icon: 'mic' },
   { id: 'stock', label: 'Stock', icon: 'box' },
   { id: 'report', label: 'Report', icon: 'chart' },
 ]

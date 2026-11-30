@@ -57,14 +57,14 @@ export default function StockEditSheet({ product, onClose, onSaved, onPriceSaved
             Stock
           </p>
           <p className="text-lg text-stone-600">
-            Hamna: <span className="font-bold text-stone-900">{qtyFromBase(product.stock_base, product)}</span>
+            Current: <span className="font-bold text-stone-900">{qtyFromBase(product.stock_base, product)}</span>
           </p>
           <div className="flex items-center justify-center gap-3">
-            <button type="button" onClick={() => step(-1)} aria-label="Ek ochhu" className="icon-btn size-14">
+            <button type="button" onClick={() => step(-1)} aria-label="One less" className="icon-btn size-14">
               <Icon name="minus" />
             </button>
             <label className="flex flex-col items-center">
-              <span className="sr-only">Navo stock, {product.unit} ma</span>
+              <span className="sr-only">New stock, in {product.unit}</span>
               <input
                 value={value}
                 onChange={(e) => setValue(e.target.value.replace(/[^\d]/g, ''))}
@@ -75,14 +75,14 @@ export default function StockEditSheet({ product, onClose, onSaved, onPriceSaved
               />
               <span className="mt-1 text-base font-semibold text-stone-600">{product.unit}</span>
             </label>
-            <button type="button" onClick={() => step(1)} aria-label="Ek vadhu" className="icon-btn size-14">
+            <button type="button" onClick={() => step(1)} aria-label="One more" className="icon-btn size-14">
               <Icon name="plus" />
             </button>
           </div>
           {diff !== 0 && (
             <p className={`text-center text-lg font-semibold ${diff > 0 ? 'text-green-800' : 'text-red-800'}`}>
               {diff > 0 ? '+' : '−'}
-              {Math.abs(diff)} {product.unit} badlav
+              {Math.abs(diff)} {product.unit} change
             </p>
           )}
           {error && (
@@ -92,12 +92,12 @@ export default function StockEditSheet({ product, onClose, onSaved, onPriceSaved
           )}
           <button type="submit" disabled={qty === null || diff === 0 || saving} aria-busy={saving} className="btn-primary min-h-14">
             <Icon name="check" />
-            {saving ? 'Saving…' : 'Stock set karo'}
+            {saving ? 'Saving…' : 'Set stock'}
           </button>
         </form>
 
         <button type="button" onClick={onClose} className="btn-ghost min-h-12">
-          Rehva do
+          Cancel
         </button>
       </div>
     </Sheet>
@@ -135,7 +135,7 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: (p: Produc
       <label className="flex flex-col gap-1.5">
         <span className="flex items-center gap-1.5 font-semibold text-stone-700">
           <Icon name="rupee" className="size-5" />
-          Bhav (1 {product.unit} no)
+          Price (per {product.unit})
         </span>
         <span className="relative block">
           <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-stone-500">
@@ -151,8 +151,8 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: (p: Produc
             className="field pl-9 text-xl font-bold tabular-nums"
           />
         </span>
-        {value !== '' && paise === null && <span className="text-base text-red-700">Fakt rakam lakho, jem ke 1850 ke 45.50.</span>}
-        {saved === null && <span className="text-base text-amber-800">Aa vastu no bhav nathi. Bhav vagar vechi shakashe nahi.</span>}
+        {value !== '' && paise === null && <span className="text-base text-red-700">Enter an amount only, e.g. 1850 or 45.50.</span>}
+        {saved === null && <span className="text-base text-amber-800">This item has no price. It can't be sold until you set one.</span>}
       </label>
       {error && (
         <p role="alert" className="text-lg text-red-700">
@@ -161,7 +161,7 @@ function PriceForm({ product, onSaved }: { product: Product; onSaved: (p: Produc
       )}
       <button type="submit" disabled={!changed || saving} aria-busy={saving} className="btn-secondary min-h-12">
         <Icon name="check" />
-        {saving ? 'Saving…' : changed ? `Bhav ${rupees(paise ?? 0)} karo` : 'Bhav save karo'}
+        {saving ? 'Saving…' : changed ? `Set price to ${rupees(paise ?? 0)}` : 'Save price'}
       </button>
     </form>
   )

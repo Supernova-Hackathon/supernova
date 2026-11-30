@@ -46,18 +46,18 @@ export default function ProductAddSheet({ onClose, onSaved }: Props) {
   }
 
   return (
-    <Sheet title="Navi vastu" onClose={onClose}>
+    <Sheet title="New item" onClose={onClose}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 font-semibold text-stone-700">
             <Icon name="box" className="size-5" />
-            Naam
+            Name
           </span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" placeholder="Ghee" className="field" required />
         </label>
 
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="mb-1.5 font-semibold text-stone-700">Kai rite vecho chho? (unit)</legend>
+          <legend className="mb-1.5 font-semibold text-stone-700">How do you sell it? (unit)</legend>
           <div className="flex flex-wrap gap-2">
             {UNITS.map((u) => (
               <button key={u} type="button" onClick={() => setUnit(u)} aria-pressed={unit === u} className={unit === u ? 'chip-on' : 'chip-off'}>
@@ -69,18 +69,18 @@ export default function ProductAddSheet({ onClose, onSaved }: Props) {
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
             autoComplete="off"
-            aria-label="Biju unit"
+            aria-label="Other unit"
             aria-invalid={!unitOk}
             className="field"
           />
-          {!unitOk && <span className="text-base text-red-700">Unit ek shabd ma lakho, jem ke packet.</span>}
+          {!unitOk && <span className="text-base text-red-700">Write the unit as one word, e.g. packet.</span>}
         </fieldset>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
             <span className="flex items-center gap-1.5 font-semibold text-stone-700">
               <Icon name="rupee" className="size-5" />
-              Bhav (1 {unit.trim() || 'unit'} no)
+              Price (per {unit.trim() || 'unit'})
             </span>
             <span className="relative block">
               <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-lg font-bold text-stone-500">
@@ -97,12 +97,12 @@ export default function ProductAddSheet({ onClose, onSaved }: Props) {
                 required
               />
             </span>
-            {price !== '' && paise === null && <span className="text-base text-red-700">Fakt rakam lakho, jem ke 45.50.</span>}
+            {price !== '' && paise === null && <span className="text-base text-red-700">Enter an amount only, e.g. 45.50.</span>}
           </label>
           <label className="flex flex-col gap-1.5">
             <span className="flex items-center gap-1.5 font-semibold text-stone-700">
               <Icon name="box" className="size-5" />
-              Hamna stock ({unit.trim() || 'unit'})
+              Current stock ({unit.trim() || 'unit'})
             </span>
             <input
               value={count}
@@ -122,10 +122,10 @@ export default function ProductAddSheet({ onClose, onSaved }: Props) {
         )}
         <button type="submit" disabled={!ready || saving} aria-busy={saving} className="btn-primary min-h-14">
           <Icon name="plus" />
-          {saving ? 'Saving…' : paise !== null && name.trim() ? `${name.trim()} umero · ${rupees(paise)}` : 'Umero'}
+          {saving ? 'Saving…' : paise !== null && name.trim() ? `Add ${name.trim()} · ${rupees(paise)}` : 'Add'}
         </button>
         <button type="button" onClick={onClose} className="btn-ghost min-h-12">
-          Rehva do
+          Cancel
         </button>
       </form>
     </Sheet>
