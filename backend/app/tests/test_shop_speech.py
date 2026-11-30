@@ -70,3 +70,38 @@ def test_a_product_spelling_slip_still_matches(slip, product):
 def test_questions_are_answered_not_saved(seeded, client, text):
     body = client.post("/api/turn", json={"text": text, "source": "voice", "stt_provider": "openai"}).json()
     assert body["action"] == "answer" and body["draft"] is None
+
+
+# --- the speech confidence gate (check 1) -----------------------------------------------------------
+
+SCREENSHOT = "રમેશભાઈ પાંચસો રૂપિયા લાવ્યો."  # a correct OpenAI transcript that was answered "farithi bolo"
+
+
+def _turn(client, text, provider, confidence):
+    return client.post("/api/turn", json={"text": text, "source": "voice", "stt_provider": provider,
+                                          "stt_confidence": confidence}).json()
+
+
+@pytest.mark.parametrize("confidence", [0.49, 0.35, 0.1])
+def test_openai_token_score_never_throws_a_sentence_away(seeded, client, confidence):
+    body = _turn(client, SCREENSHOT, "openai", confidence)
+    assert body["action"] == "confirm", body["say"]
+    assert body["draft"]["customer"]["id"] == "c_ramesh"
+    assert body["draft"]["lines"][0]["amount_paise"] == 50000
+
+
+def test_browser_speech_below_half_is_still_repeated(seeded, client):
+    body = _turn(client, SCREENSHOT, "browser", 0.4)
+    assert body["action"] == "repeat" and body["draft"] is None
+
+
+@pytest.mark.parametrize("noise", ["", "hmm", "Thank you for watching.", "aaj ka mausam saaf rahega"])
+def test_openai_noise_is_still_repeated(seeded, client, noise):
+    body = _turn(client, noise, "openai", 0.2)
+    assert body["action"] == "repeat" and body["draft"] is None
+
+
+def test_an_unsure_number_from_openai_is_still_asked(seeded, client):
+    body = client.post("/api/turn", json={"text": "Ramesh e 450 aapya", "source": "voice", "stt_provider": "openai",
+                                          "stt_confidence": 0.3, "low_confidence_tokens": ["450"]}).json()
+    assert body["action"] == "ask" and body["ask_field"] == "payment.amount_paise"

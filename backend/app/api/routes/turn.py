@@ -73,7 +73,8 @@ def turn(body: TurnRequest) -> TurnResponse:
     # A card that sends a draft id (open or expired) is answering, and a global word ("undo",
     # "cancel") is a whole command: one word is enough for either.
     one_word_ok = bool(body.draft_id) or lexicon.global_intent(n.tokens) is not None
-    if dialog.is_noise(n, body.stt_confidence, has_draft=one_word_ok):
+    confidence = dialog.gate_confidence(body.stt_provider, body.stt_confidence)  # browser speech only
+    if dialog.is_noise(n, confidence, has_draft=one_word_ok):
         return TurnResponse(action="repeat", language=lang, say=replies.say("repeat", lang), draft=draft)
 
     # 2. Global intent: handle and stop.

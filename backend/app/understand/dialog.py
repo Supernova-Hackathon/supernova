@@ -62,6 +62,20 @@ def meaningful(n: Normalized) -> list[str]:
     return [r for r, t in zip(n.roman, n.tokens) if r not in FILLERS and (len(r) >= 2 or r.isdigit() or not t.isascii())]
 
 
+def gate_confidence(stt_provider: str | None, stt_confidence: float | None) -> float | None:
+    """The confidence that check 1 may judge: browser speech only.
+
+    Browser speech reports one confidence for the whole sentence, which is what the 0.5 rule was made
+    for. OpenAI's is the average certainty of its tokens. Gujarati and Devanagari split into many small
+    tokens, and the same spoken word could be written in three scripts, so that average falls under 0.5
+    on a correct sentence: "રમેશભાઈ પાંચસો રૂપિયા લાવ્યો." was thrown away as noise and the
+    shopkeeper heard "farithi bolo". For OpenAI the other guards remain: an empty or meaningless
+    transcript is still repeated (no intent), and an unsure number is still asked, never guessed
+    (low_confidence_tokens, B3.1 / B5.3).
+    """
+    return stt_confidence if stt_provider == "browser" else None
+
+
 def is_noise(n: Normalized, stt_confidence: float | None = None, has_draft: bool = False) -> bool:
     """Blank, fewer than 2 meaningful tokens, or STT confidence below 0.5.
 
