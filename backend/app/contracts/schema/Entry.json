@@ -2,13 +2,15 @@
   "$defs": {
     "EntryItem": {
       "additionalProperties": false,
+      "description": "One product line of an entry. For `adjust` (a stock count set by hand): `qty` is the new count\nin `unit`, `base_qty` is the signed change of the stock in base units, rate and amount are 0.",
       "properties": {
         "kind": {
           "enum": [
             "payment",
             "credit_sale",
             "cash_sale",
-            "restock"
+            "restock",
+            "adjust"
           ],
           "title": "Kind",
           "type": "string"
@@ -76,7 +78,8 @@
         "cash_sale",
         "mixed",
         "restock",
-        "reversal"
+        "reversal",
+        "stock_adjust"
       ],
       "title": "Type",
       "type": "string"
@@ -192,6 +195,32 @@
       ],
       "default": null,
       "title": "Reverses Id"
+    },
+    "replaces_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "On a corrected copy: the id of the entry it replaces.",
+      "title": "Replaces Id"
+    },
+    "replaced_by": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set when the entry was undone or edited: the id of the reversal entry that cancels it.",
+      "title": "Replaced By"
     }
   },
   "required": [

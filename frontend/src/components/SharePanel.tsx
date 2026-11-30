@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { share } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { ShareResponse } from '../api/types'
+import Icon from './Icon'
 
 /**
  * Share a customer statement (C4.4): POST /api/share/{customer_id} makes a signed link. Then
@@ -46,9 +47,10 @@ export default function SharePanel({ customerId }: { customerId: string }) {
           onClick={makeLink}
           disabled={busy}
           aria-busy={busy}
-          className="btn min-h-12 bg-teal-700 text-white disabled:bg-stone-300"
+          className="btn-secondary min-h-12 w-full"
         >
-          {busy ? 'Link bane chhe…' : 'Share'}
+          <Icon name="share" className="size-5" />
+          {busy ? 'Link bane chhe…' : 'Hisaab share karo'}
         </button>
         {message && <p role="alert" className="text-red-700">{message}</p>}
       </div>
@@ -56,7 +58,7 @@ export default function SharePanel({ customerId }: { customerId: string }) {
   }
 
   return (
-    <section aria-label="Share the statement" className="flex flex-col gap-2 rounded-xl border border-stone-200 bg-white p-3 print:hidden">
+    <section aria-label="Share the statement" className="card flex flex-col gap-2 p-4 print:hidden">
       <label htmlFor="share-url" className="text-sm text-stone-600">
         Statement link
       </label>
@@ -69,13 +71,13 @@ export default function SharePanel({ customerId }: { customerId: string }) {
         className="min-h-11 w-full rounded-lg border border-stone-300 bg-stone-50 px-2 text-sm"
       />
       <div className="grid grid-cols-3 gap-2">
-        <button type="button" onClick={copy} className="btn min-h-12 border-2 border-teal-700 bg-white px-2 text-base text-teal-800">
+        <button type="button" onClick={copy} className="btn min-h-12 border-2 border-brand-700 bg-white px-2 text-base text-brand-800">
           Copy link
         </button>
         <button
           type="button"
           onClick={() => window.open(`${link.link}?print=1`, '_blank', 'noopener')}
-          className="btn min-h-12 border-2 border-teal-700 bg-white px-2 text-base text-teal-800"
+          className="btn min-h-12 border-2 border-brand-700 bg-white px-2 text-base text-brand-800"
         >
           Print
         </button>

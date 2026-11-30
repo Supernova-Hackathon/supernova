@@ -1,0 +1,29 @@
+{
+  "additionalProperties": false,
+  "description": "PUT /api/products/{id}/stock. The new stock count in `unit` (default: the product's sale unit).",
+  "properties": {
+    "qty": {
+      "description": "Integer quantity in the unit that the line names.",
+      "minimum": 0,
+      "title": "Qty",
+      "type": "integer"
+    },
+    "unit": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Unit"
+    }
+  },
+  "required": [
+    "qty"
+  ],
+  "title": "StockSet",
+  "type": "object"
+}

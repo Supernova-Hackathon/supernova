@@ -45,7 +45,7 @@ export default function AdminLog() {
         <button
           type="button"
           onClick={refresh}
-          className="min-h-12 rounded-lg border border-teal-700 px-3 text-base font-semibold text-teal-800"
+          className="min-h-12 rounded-lg border border-brand-700 px-3 text-base font-semibold text-brand-800"
         >
           Refresh
         </button>

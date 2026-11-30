@@ -31,7 +31,7 @@ export default function SetupStatus() {
   const { status, failed } = useStatus()
 
   return (
-    <section aria-labelledby="setup-status" className="rounded-xl border border-stone-200 bg-white p-4">
+    <section aria-labelledby="setup-status" className="card p-4">
       <h2 id="setup-status" className="text-lg font-bold">
         Setup status
       </h2>

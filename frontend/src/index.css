@@ -5,9 +5,24 @@
 @layer base {
   html {
     font-size: 18px;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
-    @apply bg-stone-50 text-stone-900 antialiased;
+    @apply bg-stone-100 text-stone-900 antialiased;
+  }
+  /* Keep a visible focus ring for keyboard users only. */
+  :focus-visible {
+    @apply outline-none ring-4 ring-brand-300 ring-offset-2 ring-offset-stone-100;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
   }
 }
 
@@ -26,11 +41,54 @@
   main {
     padding-bottom: 0 !important;
   }
+  .card {
+    box-shadow: none !important;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @layer components {
   .btn {
-    @apply rounded-xl px-5 py-3 font-semibold;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 font-semibold transition active:scale-[0.98] disabled:cursor-not-allowed;
     font-size: 20px;
+  }
+  .btn-primary {
+    @apply btn bg-brand-700 text-white shadow-sm hover:bg-brand-800 disabled:bg-stone-300 disabled:shadow-none;
+  }
+  .btn-secondary {
+    @apply btn border-2 border-brand-700 bg-white text-brand-800 hover:bg-brand-50 disabled:opacity-50;
+  }
+  .btn-ghost {
+    @apply btn border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 disabled:opacity-50;
+  }
+  /* A round icon button, 48 px. */
+  .icon-btn {
+    @apply inline-flex size-12 shrink-0 items-center justify-center rounded-full border border-stone-200 bg-white text-stone-700 shadow-sm transition hover:bg-stone-50 active:scale-95 disabled:opacity-40;
+  }
+  .card {
+    @apply rounded-2xl border border-stone-200/80 bg-white shadow-card;
+  }
+  .chip {
+    @apply inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-base font-semibold transition;
+  }
+  .chip-on {
+    @apply chip border-brand-700 bg-brand-700 text-white;
+  }
+  .chip-off {
+    @apply chip border-stone-300 bg-white text-stone-700 hover:bg-stone-50;
+  }
+  .field {
+    @apply min-h-14 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-4 text-lg placeholder:text-stone-400 focus:border-brand-600 focus:outline-none focus:ring-4 focus:ring-brand-100;
+  }
+  .section-title {
+    @apply text-sm font-bold uppercase tracking-wide text-stone-500;
   }
 }

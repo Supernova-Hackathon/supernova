@@ -83,12 +83,12 @@ function ChipInput({ field, edit }: { field: string; edit: ChipEdit }) {
         inputMode={edit.inputMode ?? 'text'}
         autoFocus
         autoComplete="off"
-        className="min-h-11 w-28 rounded-lg border-2 border-teal-700 px-2 text-lg"
+        className="min-h-11 w-28 rounded-lg border-2 border-brand-700 px-2 text-lg"
       />
       <button
         type="submit"
         disabled={edit.busy || !value.trim()}
-        className="min-h-11 rounded-lg bg-teal-700 px-3 text-base font-semibold text-white disabled:bg-stone-300"
+        className="min-h-11 rounded-lg bg-brand-700 px-3 text-base font-semibold text-white disabled:bg-stone-300"
       >
         Send
       </button>

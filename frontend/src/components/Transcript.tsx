@@ -36,14 +36,14 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
 
   if (!text) {
     return (
-      <div className="min-h-16 rounded-xl border border-stone-200 bg-white p-3">
+      <div className="min-h-16 card p-4">
         <p className="text-stone-400">Mic dabavo ane bolo, athva niche lakho.</p>
       </div>
     )
   }
 
   return (
-    <div aria-live="polite" className="rounded-xl border border-stone-200 bg-white p-3">
+    <div aria-live="polite" className="card p-4">
       {source && <p className="text-sm text-stone-500">{source}</p>}
       {editing ? (
         <form onSubmit={onSubmit} className="mt-1 flex flex-col gap-2">
@@ -63,7 +63,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
             <button
               type="submit"
               disabled={busy || !value.trim()}
-              className="btn min-h-12 flex-1 bg-teal-700 text-white disabled:bg-stone-300"
+              className="btn min-h-12 flex-1 bg-brand-700 text-white disabled:bg-stone-300"
             >
               Farithi mokalo
             </button>
@@ -89,7 +89,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
               type="button"
               onClick={() => setEditing(true)}
               disabled={busy}
-              className="min-h-11 shrink-0 rounded-lg border border-teal-700 px-3 text-base font-semibold text-teal-800 disabled:opacity-50"
+              className="min-h-11 shrink-0 rounded-lg border border-brand-700 px-3 text-base font-semibold text-brand-800 disabled:opacity-50"
             >
               Badlo
             </button>

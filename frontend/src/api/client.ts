@@ -6,6 +6,7 @@ import type {
   CommitRequest,
   CommitResult,
   Customer,
+  CustomerUpdate,
   EditRequest,
   Entry,
   ErrorBody,
@@ -13,6 +14,7 @@ import type {
   ShareResponse,
   StatementResponse,
   StatusResponse,
+  StockSet,
   SummaryResponse,
   TranscribeResponse,
   TurnRequest,
@@ -75,12 +77,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const get = <T>(path: string, o: Options = {}) => request<T>(path, { signal: o.signal })
 
-const post = <T>(path: string, json?: unknown, o: Options = {}) =>
+const send = <T>(method: string, path: string, json?: unknown, o: Options = {}) =>
   request<T>(path, {
-    method: 'POST',
+    method,
     signal: o.signal,
     ...(json === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) }),
   })
+
+const post = <T>(path: string, json?: unknown, o: Options = {}) => send<T>('POST', path, json, o)
 
 // --- System -----------------------------------------------------------------
 
@@ -117,6 +121,23 @@ export const getCustomerEntries = (customerId: string, o?: Options) =>
   get<Entry[]>(`/customers/${encodeURIComponent(customerId)}/entries`, o)
 export const getProducts = (o?: Options) => get<Product[]>('/products', o)
 export const getSummaryToday = (o?: Options) => get<SummaryResponse>('/summary/today', o)
+
+// --- Editing saved records --------------------------------------------------
+
+/**
+ * A draft that corrects a saved entry: the confirm card opens with the entry's values. Saving it (POST
+ * /api/commit) cancels the old entry and stores the corrected copy in one write. `ts` locates the entry.
+ */
+export const entryDraft = (entry: Pick<Entry, 'id' | 'ts'>, o?: Options) =>
+  post<TurnResponse>(`/entries/${encodeURIComponent(entry.id)}/draft`, { ts: entry.ts }, o)
+
+/** Change a customer's name or phone. The old name stays as an alias, so voice still finds them. */
+export const updateCustomer = (customerId: string, body: CustomerUpdate, o?: Options) =>
+  send<Customer>('PATCH', `/customers/${encodeURIComponent(customerId)}`, body, o)
+
+/** Set a product's stock count. The server stores the difference as a stock_adjust entry. */
+export const setStock = (productId: string, body: StockSet, o?: Options) =>
+  send<CommitResult>('PUT', `/products/${encodeURIComponent(productId)}/stock`, body, o)
 
 // --- Sharing ----------------------------------------------------------------
 

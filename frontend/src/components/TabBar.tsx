@@ -1,11 +1,14 @@
+import Icon, { type IconName } from './Icon'
+
 export type Tab = 'bolo' | 'aaj' | 'khata' | 'stock' | 'report'
 
-export const TABS: { id: Tab; label: string }[] = [
-  { id: 'bolo', label: 'Bolo' },
-  { id: 'aaj', label: 'Aaj' },
-  { id: 'khata', label: 'Khata' },
-  { id: 'stock', label: 'Stock' },
-  { id: 'report', label: 'Report' },
+/** Bolo sits in the middle as a raised mic button: the voice is the main way in. */
+export const TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'aaj', label: 'Aaj', icon: 'today' },
+  { id: 'khata', label: 'Khata', icon: 'book' },
+  { id: 'bolo', label: 'Bolo', icon: 'mic' },
+  { id: 'stock', label: 'Stock', icon: 'box' },
+  { id: 'report', label: 'Report', icon: 'chart' },
 ]
 
 type Props = {
@@ -18,21 +21,49 @@ export default function TabBar({ active, onChange }: Props) {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-10 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] print:hidden"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur print:hidden"
     >
-      <ul className="mx-auto flex max-w-xl">
+      <ul className="mx-auto flex max-w-xl items-end">
         {TABS.map((t) => {
           const isActive = t.id === active
+          if (t.id === 'bolo') {
+            return (
+              <li key={t.id} className="flex flex-1 justify-center">
+                <button
+                  type="button"
+                  onClick={() => onChange(t.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="-mt-6 flex min-h-14 flex-col items-center gap-0.5 pb-1.5"
+                >
+                  <span
+                    className={`flex size-14 items-center justify-center rounded-full text-white shadow-lift ring-4 ring-white transition active:scale-95 ${
+                      isActive ? 'bg-brand-700' : 'bg-brand-600'
+                    }`}
+                  >
+                    <Icon name="mic" className="size-7" />
+                  </span>
+                  <span className={`text-sm font-bold ${isActive ? 'text-brand-800' : 'text-stone-500'}`}>{t.label}</span>
+                </button>
+              </li>
+            )
+          }
           return (
             <li key={t.id} className="flex-1">
               <button
                 type="button"
                 onClick={() => onChange(t.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex min-h-14 w-full items-center justify-center border-t-4 text-base font-semibold ${
-                  isActive ? 'border-teal-700 text-teal-800' : 'border-transparent text-stone-500'
+                className={`flex min-h-16 w-full flex-col items-center justify-center gap-0.5 text-sm font-bold transition ${
+                  isActive ? 'text-brand-800' : 'text-stone-500'
                 }`}
               >
+                <span
+                  className={`flex h-8 w-14 items-center justify-center rounded-full transition ${
+                    isActive ? 'bg-brand-100' : ''
+                  }`}
+                >
+                  <Icon name={t.icon} className="size-6" strokeWidth={isActive ? 2.3 : 2} />
+                </span>
                 {t.label}
               </button>
             </li>

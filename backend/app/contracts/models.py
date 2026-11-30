@@ -5,6 +5,8 @@ Rules:
 - Money is integer paise. Quantity is an integer. No float for money or quantity.
 - `confidence` (0 to 1, or null) is the only float in a contract.
 - A change to this file after the freeze needs all three persons.
+- Extended for editing: `Entry.replaces_id` / `replaced_by`, `Draft.replaces_id`, the
+  `stock_adjust` entry type and `adjust` item kind, and `CustomerUpdate`, `StockSet`, `EntryRef`.
 """
 
 from __future__ import annotations
@@ -42,7 +44,9 @@ SttProvider = Literal["openai", "browser", "typed"]
 Source = Literal["voice", "typed"]
 BaseUnit = Literal["g", "ml", "piece"]
 LineKind = Literal["payment", "credit_sale", "cash_sale", "restock"]
-EntryType = Literal["payment", "credit_sale", "cash_sale", "mixed", "restock", "reversal"]
+# An entry item can also be `adjust`: a stock count set by hand (`stock_adjust` entry). Not a draft line kind.
+EntryItemKind = Literal["payment", "credit_sale", "cash_sale", "restock", "adjust"]
+EntryType = Literal["payment", "credit_sale", "cash_sale", "mixed", "restock", "reversal", "stock_adjust"]
 Action = Literal[
     "repeat",
     "ask",
@@ -146,6 +150,9 @@ class Draft(Contract):
     parser: Parser
     language: Language | None = None
     corrected: bool = False
+    replaces_id: str | None = Field(
+        default=None, description="Set when this draft edits a saved entry: the id of that entry."
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -179,7 +186,10 @@ class Product(Contract):
 
 
 class EntryItem(Contract):
-    kind: LineKind
+    """One product line of an entry. For `adjust` (a stock count set by hand): `qty` is the new count
+    in `unit`, `base_qty` is the signed change of the stock in base units, rate and amount are 0."""
+
+    kind: EntryItemKind
     product_id: ProductId
     qty: Qty
     unit: str
@@ -208,6 +218,11 @@ class Entry(Contract):
     corrected: bool = False
     hash: str
     reverses_id: str | None = None
+    replaces_id: str | None = Field(default=None, description="On a corrected copy: the id of the entry it replaces.")
+    replaced_by: str | None = Field(
+        default=None,
+        description="Set when the entry was undone or edited: the id of the reversal entry that cancels it.",
+    )
 
 
 class DayTotals(Contract):
@@ -277,6 +292,26 @@ class CommitRequest(Contract):
     source: Source = "typed"
 
 
+class EntryRef(Contract):
+    """Points at a saved entry. `ts` is the entry's own `ts`, exactly as the API returned it."""
+
+    ts: str = Field(min_length=1)
+
+
+class CustomerUpdate(Contract):
+    """PATCH /api/customers/{id}. A field left out stays as it is; `phone: null` or "" clears it."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    phone: str | None = Field(default=None, max_length=20, pattern=r"^[0-9+\-\s()]*$")
+
+
+class StockSet(Contract):
+    """PUT /api/products/{id}/stock. The new stock count in `unit` (default: the product's sale unit)."""
+
+    qty: Qty
+    unit: str | None = None
+
+
 class CapabilityStatus(Contract):
     active: str = Field(description="The active provider: openai, browser or rules.")
     chain: list[str]
@@ -305,4 +340,7 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     StatusResponse,
     CommitRequest,
     ErrorBody,
+    EntryRef,
+    CustomerUpdate,
+    StockSet,
 )

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError, getStatement, isAbort } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { StatementEntry, StatementResponse } from '../api/types'
-import { reversedIds, TYPE_LABEL } from '../components/EntryRow'
+import { replacedIds, reversedIds, TYPE_LABEL, visibleEntries } from '../components/EntryRow'
 import { rupees, when } from '../format'
 import { MODE_LABEL } from '../labels'
 
@@ -38,6 +38,7 @@ export default function Statement({ token }: { token: string }) {
   }, [data])
 
   const undone = reversedIds(data?.entries ?? [])
+  const replaced = replacedIds(data?.entries ?? [])
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-4 bg-white px-4 py-5">
@@ -64,7 +65,7 @@ export default function Statement({ token }: { token: string }) {
           <button
             type="button"
             onClick={() => window.print()}
-            className="btn min-h-12 border-2 border-teal-700 bg-white text-teal-800 print:hidden"
+            className="btn min-h-12 border-2 border-brand-700 bg-white text-brand-800 print:hidden"
           >
             Print
           </button>
@@ -72,9 +73,9 @@ export default function Statement({ token }: { token: string }) {
           <h2 className="text-lg font-bold">Chhelli {data.entries.length} entry</h2>
           {data.entries.length === 0 && <p className="text-stone-500">Koi entry nathi.</p>}
           <ol className="flex flex-col gap-2">
-            {data.entries.map((e) => (
+            {visibleEntries(data.entries).map((e) => (
               <li key={e.id} className="break-inside-avoid rounded-xl border border-stone-200 p-3">
-                <StatementRow entry={e} names={data.product_names} reversed={undone.has(e.id)} />
+                <StatementRow entry={e} names={data.product_names} reversed={undone.has(e.id)} replaced={replaced.has(e.id)} />
               </li>
             ))}
           </ol>
@@ -93,16 +94,22 @@ function StatementRow({
   entry,
   names,
   reversed,
+  replaced,
 }: {
   entry: StatementEntry
   names: Record<string, string>
   reversed: boolean
+  replaced: boolean
 }) {
   return (
-    <div className={`flex flex-col gap-1 ${reversed ? 'text-stone-400 line-through' : ''}`}>
+    <div className={`flex flex-col gap-1 ${reversed || replaced ? 'text-stone-400 line-through' : ''}`}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-semibold">
           {reversed && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Cancel</span>}
+          {replaced && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Badlayu</span>}
+          {!reversed && !replaced && entry.replaces_id && (
+            <span className="mr-1 rounded bg-brand-100 px-1 text-xs text-brand-800">Sudharelu</span>
+          )}
           {TYPE_LABEL[entry.type]}
         </span>
         <time dateTime={entry.ts} className="shrink-0 text-sm text-stone-500">
@@ -111,7 +118,8 @@ function StatementRow({
       </div>
       {entry.items.map((it, i) => (
         <p key={i}>
-          {it.qty} {it.unit} {names[it.product_id] ?? it.product_id} — {rupees(it.amount_paise)}
+          {it.qty} {it.unit} {names[it.product_id] ?? it.product_id}
+          {it.amount_paise !== 0 && ` — ${rupees(it.amount_paise)}`}
         </p>
       ))}
       {entry.cash_paise !== 0 && (

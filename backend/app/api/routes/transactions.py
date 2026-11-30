@@ -26,7 +26,10 @@ def commit(body: CommitRequest) -> CommitResult:
     draft = repo.get_draft(body.draft_id)
     if draft is None:
         raise NotFoundError(f"Draft {body.draft_id} not found or expired")
-    entry = ledger_commit.commit(draft, body.confirm_text, body.source)
+    if draft.replaces_id:  # an edit of a saved entry: cancel it and save the corrected copy
+        entry = ledger_commit.correct_draft(draft, body.confirm_text, body.source)
+    else:
+        entry = ledger_commit.commit(draft, body.confirm_text, body.source)
     return _result(entry)
 
 

@@ -4,14 +4,18 @@ import { rupees, rupeesInput } from '../format'
 import { productWord } from '../hooks/useProducts'
 import { MODE_LABEL, PARSER_LABEL, STT_LABEL } from '../labels'
 import FieldChip, { type ChipEdit } from './FieldChip'
+import Icon from './Icon'
 
 type Props = {
   draft: Draft
   products: Record<string, Product>
   /** Confirm and Save. The card disables the button while `saving` is true. */
   onSave: () => void
-  onEdit: () => void
+  /** Puts the sentence in the text box to change it. Without it there is no Edit button. */
+  onEdit?: () => void
   saving: boolean
+  /** The save button text. Default "Confirm and Save". */
+  saveLabel?: string
   /** Tap-to-edit (C3.3): send one field and its new value. Without it the chips are plain text. */
   onFieldEdit?: (field: string, value: string) => void
   /** True while an edit is on its way. */
@@ -48,7 +52,7 @@ function flagged(draft: Draft, path: string, productId?: string | null): boolean
  * The confirm card (C2.2). Every number comes from the server. The card only arranges and formats
  * them: it never adds, subtracts or computes an amount.
  */
-export default function ConfirmCard({ draft, products, onSave, onEdit, saving, onFieldEdit, editing = false }: Props) {
+export default function ConfirmCard({ draft, products, onSave, onEdit, saving, saveLabel = 'Confirm and Save', onFieldEdit, editing = false }: Props) {
   const paths = linePaths(draft.lines)
   const customer = draft.customer
   const name = customer?.name ?? ''
@@ -70,7 +74,7 @@ export default function ConfirmCard({ draft, products, onSave, onEdit, saving, o
 
   return (
     <article aria-label="Confirm the entry" className="flex flex-col gap-3">
-      <div className="flex flex-col gap-4 rounded-2xl border-2 border-teal-700 bg-white p-4 shadow-md">
+      <div className="flex flex-col gap-4 rounded-2xl border-2 border-brand-600 bg-white p-4 shadow-card">
         {customer && (
           <div className="text-2xl">
             <FieldChip
@@ -115,24 +119,25 @@ export default function ConfirmCard({ draft, products, onSave, onEdit, saving, o
           <span className="font-semibold text-stone-700">{PARSER_LABEL[draft.parser]}</span>
         </p>
 
+        {onFieldEdit && <p className="text-sm text-stone-500">Koi pan vigat badalva mate tena par tap karo.</p>}
+
         <div className="flex flex-col gap-2">
           <button
             type="button"
             onClick={onSave}
             disabled={saving || editing || openField !== null || draft.missing.length > 0}
             aria-busy={saving}
-            className="btn min-h-16 w-full bg-teal-700 text-white shadow disabled:bg-stone-400"
+            className="btn-primary min-h-16 w-full shadow"
           >
-            {saving ? 'Saving…' : 'Confirm and Save'}
+            <Icon name="check" />
+            {saving ? 'Saving…' : saveLabel}
           </button>
-          <button
-            type="button"
-            onClick={onEdit}
-            disabled={saving}
-            className="btn min-h-14 w-full border-2 border-teal-700 bg-white text-teal-800 disabled:opacity-50"
-          >
-            Edit
-          </button>
+          {onEdit && (
+            <button type="button" onClick={onEdit} disabled={saving} className="btn-secondary min-h-14 w-full">
+              <Icon name="edit" className="size-5" />
+              Edit
+            </button>
+          )}
         </div>
       </div>
     </article>
@@ -228,7 +233,7 @@ function BalanceLine({ draft }: { draft: Draft }) {
   const terms = draft.lines.filter((l) => l.kind === 'payment' || l.kind === 'credit_sale')
   const after = draft.balance_after_paise ?? 0
   return (
-    <div className="rounded-xl bg-teal-50 px-3 py-3">
+    <div className="rounded-xl bg-brand-50 px-3 py-3">
       <p className="text-sm text-stone-600">Baaki</p>
       <p className="text-2xl font-bold tabular-nums" aria-label="Balance">
         {rupees(draft.customer!.balance_before_paise)}
@@ -238,7 +243,7 @@ function BalanceLine({ draft }: { draft: Draft }) {
             {l.kind === 'payment' ? '−' : '+'} {rupees(l.amount_paise)}
           </Fragment>
         ))}{' '}
-        = <span className="text-teal-800">{rupees(after)}</span>
+        = <span className="text-brand-800">{rupees(after)}</span>
       </p>
       {after < 0 && <p className="text-base text-stone-600">{rupees(Math.abs(after))} advance jama</p>}
     </div>
