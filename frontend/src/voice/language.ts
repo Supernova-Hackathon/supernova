@@ -87,10 +87,21 @@ export function speechLangOf(language: string | null | undefined): SpeechLang | 
   return null
 }
 
-/** Learn from the language the server detected in a sentence. */
+/**
+ * Learn from the language the server detected in a sentence — but never switch browser speech to
+ * English on its own.
+ *
+ * Browser speech hears one language at a time. The server's detection is made from the text the
+ * browser just heard, so a wrong engine feeds itself: one sentence with "total", "cash", "stock" and
+ * "balance" detected as English moved the mic to en-IN, the English engine then wrote the next
+ * Gujarati or Hindi sentence as English words, that was detected as English again, and the mic stayed
+ * there. A Gujarati or Hindi engine writes English shop words well enough for the parser (कैश, કેશ,
+ * "cash"); an English engine cannot write Gujarati or Hindi. So only gu-IN and hi-IN are learned;
+ * English is chosen only by hand (setSpeechLang from the language switch).
+ */
 export function noteDetected(language: string | null | undefined) {
   const l = speechLangOf(language)
-  if (l) setSpeechLang(l)
+  if (l && l !== 'en-IN') setSpeechLang(l)
 }
 
 /** Subscribe to changes. Returns the unsubscribe function. */

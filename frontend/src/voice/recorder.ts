@@ -66,15 +66,21 @@ export function releaseStream(stream: MediaStream | null | undefined) {
 
 /**
  * Open the mic and start recording. `onAutoStop` runs when the recording must end on its own:
- * 1.5 s of silence after speech (C3.2) or the 30-second limit. The caller then calls `stop()` as usual.
+ * 2.5 s of silence after speech (voice/silence.ts) or the 30-second limit. The caller then calls `stop()` as usual.
  */
 export async function startRecording(onAutoStop: () => void, maxMs = MAX_RECORDING_MS): Promise<RecordingSession> {
   if (!canRecord()) throw new MicError('unsupported', 'MediaRecorder is not available')
 
   let stream: MediaStream
   try {
+    // Raw speech for the recognizer, not call audio. The browser's call processing (noise suppression,
+    // echo cancellation) is tuned for a person listening: it cuts quiet consonants, word endings and
+    // the start of words after a pause, and it smears speech under a fan or a TV. The speech model is
+    // trained on noisy audio and does better with the real sound. Nothing plays while the mic records
+    // (a mic tap stops the voice first), so there is no echo to cancel. Gain control stays on, so a
+    // shopkeeper a metre from the phone is still loud enough.
     stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
     })
   } catch (e) {
     throw toMicError(e)

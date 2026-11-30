@@ -63,14 +63,31 @@ const ERROR_KIND: Record<string, SttErrorKind> = {
   aborted: 'aborted',
 }
 
-/** Stop 1.5 s after the last words, like the recorder's silence rule (voice/silence.ts). */
-export const SPEECH_END_MS = 1500
+/** Stop 2.5 s after the last words, like the recorder's silence rule (voice/silence.ts): a pause to
+ * think mid-sentence must not end the sentence. */
+export const SPEECH_END_MS = 2500
 /** Stop when nothing is heard for 8 s after the engine starts, like the recorder. */
 export const NO_SPEECH_MS = 8000
 /** The longest listen: one sentence. */
 export const MAX_LISTEN_MS = 20_000
 /** No start in 10 s (a permission prompt left open, a stuck engine): give up and send to the text box. */
 export const START_TIMEOUT_MS = 10_000
+/**
+ * Add one final segment to the text so far. Desktop Chrome sends each segment once ("Ramesh bhai ne",
+ * " 450 cash"). Chrome on Android in continuous mode resends the whole sentence so far in each final
+ * result ("Ramesh bhai ne", "Ramesh bhai ne 450 cash"): appending that would repeat the words, so a
+ * segment that starts with the text so far replaces it.
+ */
+export function joinFinal(soFar: string, segment: string): string {
+  const prev = soFar.trim()
+  const next = segment.trim()
+  if (!prev) return segment
+  if (!next) return soFar
+  if (next.toLowerCase().startsWith(prev.toLowerCase())) return segment // Android: cumulative
+  if (prev.toLowerCase().endsWith(next.toLowerCase())) return soFar // the same segment twice
+  return soFar + (/\s$/.test(soFar) || /^\s/.test(segment) ? '' : ' ') + segment
+}
+
 /** After stop(), wait this long for the engine to end, then abort it. */
 const STOP_ABORT_MS = 1500
 /** After abort(), wait this long, then end with what was heard. Chrome does not always send `end`. */
@@ -81,7 +98,7 @@ const STOP_GIVE_UP_MS = 1000
  * shopkeeper speaks.
  *
  * The listen always ends, even when the browser's engine never sends `end`:
- * - by itself, 1.5 s after the last words, after 8 s with nothing heard, or after 20 s;
+ * - by itself, 2.5 s after the last words, after 8 s with nothing heard, or after 20 s;
  * - on `stop()`, within about 2.5 s, keeping what was heard;
  * - on `cancel()`, at once.
  */
@@ -98,7 +115,10 @@ export function listenOnce(lang: string, onInterim: (text: string) => void): Lis
   const rec = new Ctor()
   rec.lang = lang
   rec.interimResults = true
-  rec.continuous = false
+  // Continuous: with `false`, Chrome ends the recognition at the first pause it hears, so the words
+  // after a pause to think ("Ramesh bhai ne… 450 cash") were never recognized. Our own timer
+  // (SPEECH_END_MS) ends the sentence; onresult already joins every final segment.
+  rec.continuous = true
   rec.maxAlternatives = 1
 
   let finalText = ''
@@ -192,7 +212,7 @@ export function listenOnce(lang: string, onInterim: (text: string) => void): Lis
       const alt = r[0]
       if (!alt) continue
       if (r.isFinal) {
-        finalText += alt.transcript
+        finalText = joinFinal(finalText, alt.transcript)
         // Chrome sometimes reports 0 when it has no confidence: count only real values.
         if (alt.confidence > 0) {
           confidenceSum += alt.confidence
@@ -204,7 +224,7 @@ export function listenOnce(lang: string, onInterim: (text: string) => void): Lis
     }
     interimText = (finalText + interim).trim()
     onInterim(interimText)
-    // End of speech: no new words for 1.5 s. A noisy shop can keep Chrome's own end-pointing open.
+    // End of speech: no new words for 2.5 s. A noisy shop can keep Chrome's own end-pointing open.
     if (interimText) {
       clear(endTimer)
       endTimer = later(SPEECH_END_MS, stop)

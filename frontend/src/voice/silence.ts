@@ -1,10 +1,14 @@
-// Stop a recording after 1.5 seconds of silence (C3.2). An AnalyserNode reads the mic level.
+// Stop a recording after 2.5 seconds of silence. An AnalyserNode reads the mic level.
+//
+// 2.5 s, not the 1.5 s of C3.2: a shopkeeper pauses mid-sentence to think or to look at the goods
+// ("Ramesh bhai ne… 450… cash"). At 1.5 s the recording ended in that pause and the rest of the
+// sentence was never sent, so words went missing. A tap on the mic still stops at once.
 //
 // The room level (a fan, the street) is the lowest level of the last 2 seconds. Speech always has short
 // gaps between syllables, so this works even when the shopkeeper starts to talk at the tap; a fan has no
 // gaps, so it becomes the room level. Speech is a level well above the room level.
 // The watch fires `onSilence` once:
-// - 1.5 s after the last speech, when speech was heard, or
+// - 2.5 s after the last speech, when speech was heard, or
 // - after 8 s with no speech at all, so a noisy shop can never keep the mic open.
 
 export type SilenceWatch = { stop: () => void }
@@ -28,7 +32,7 @@ function audioContextClass(): AudioContextClass | undefined {
 
 /** Watch the level of `stream`. Returns null if the browser has no Web Audio; the 30 s limit still applies. */
 export function watchSilence(stream: MediaStream, onSilence: () => void, opts: Options = {}): SilenceWatch | null {
-  const { silenceMs = 1500, noSpeechMs = 8000, roomWindowMs = 2000 } = opts
+  const { silenceMs = 2500, noSpeechMs = 8000, roomWindowMs = 2000 } = opts
   const Ctx = audioContextClass()
   if (!Ctx) return null
 

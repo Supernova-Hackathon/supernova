@@ -166,9 +166,32 @@ def test_a_language_the_model_returns_is_kept(seeded, client, fake_openai):
     assert post(client).json()["language"] == "gu"
 
 
-def test_the_prompt_allows_any_language_and_a_mix(seeded, client, fake_openai):
+def test_the_prompt_is_a_sample_of_the_shops_speech_not_english_instructions(seeded, client, fake_openai):
+    """A transcription model copies the prompt's language and script: it is not an instruction.
+    English instructions pulled Gujarati and Hindi speech toward English; the prompt is now a code-mixed
+    sample in Gujarati script, Devanagari and romanized words, with the shop's vocabulary."""
     fake = fake_openai(SimpleNamespace(text=HERO, logprobs=None, languages=None))
     post(client)
     prompt = fake.calls[0]["prompt"]
-    assert "Gujarati, Hindi or English" in prompt and "do not translate" in prompt and "Ramesh Bhai" in prompt
+    assert any(0x0A80 <= ord(c) <= 0x0AFF for c in prompt)  # Gujarati script
+    assert any(0x0900 <= ord(c) <= 0x097F for c in prompt)  # Devanagari
+    assert "aapya" in prompt and "udhaar" in prompt  # romanized Gujarati
+    for english_instruction in ("translate", "Speech may be", "Write each word", "Names and items"):
+        assert english_instruction not in prompt
+    assert "Ramesh Bhai" in prompt and "તેલ" in prompt  # the shop's names and product words
+    assert "language" not in fake.calls[0]  # never forced: code-mixed speech is detected by the model
     assert stt_openai.request_args("gpt-4o-transcribe", [], None)["prompt"] == stt_openai.PROMPT
+
+
+def test_product_words_come_before_customer_names(seeded):
+    """A real shop has many customers and few products. Customers first filled the 60-word cap and no
+    product word reached the model."""
+    from app.api.routes.speech import vocabulary
+    from app.ledger import repo
+
+    for i in range(80):
+        repo.create_customer(f"c_extra_{i}", f"Customer {i}", [f"customer {i}"])
+    kept = stt_openai.clean_vocabulary(vocabulary())
+    assert len(kept) == stt_openai.MAX_VOCABULARY
+    for product_word in ("tel", "તેલ", "chokha", "ચોખા", "biscuit", "dudh", "दूध"):
+        assert product_word in kept, product_word
