@@ -28,6 +28,9 @@ export class MicError extends Error {
   }
 }
 
+/** The longest wait for MediaRecorder's stop event after a stop. */
+const STOP_WAIT_MS = 2000
+
 /** The longest recording. One sentence is enough (C3.1). */
 export const MAX_RECORDING_MS = 30_000
 
@@ -113,7 +116,8 @@ export async function startRecording(onAutoStop: () => void, maxMs = MAX_RECORDI
   return {
     async stop() {
       if (!done) finish()
-      await stopped
+      // The stop event normally comes at once. Never wait for it for more than 2 s: keep what was recorded.
+      await Promise.race([stopped, new Promise<void>((resolve) => window.setTimeout(resolve, STOP_WAIT_MS))])
       releaseStream(stream)
       const type = rec.mimeType || mimeType || 'audio/webm'
       return { blob: new Blob(chunks, { type }), mimeType: type, durationMs: Math.round(performance.now() - startedAt) }
