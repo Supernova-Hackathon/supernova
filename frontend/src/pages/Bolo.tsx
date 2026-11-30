@@ -105,6 +105,11 @@ export default function Bolo() {
   const { status } = useStatus()
   const session = useRef<RecordingSession | null>(null)
   const listening = useRef<Listening | null>(null)
+  /** True while onMic awaits the status or the mic; a tap then cancels. The token drops a cancelled start. */
+  const starting = useRef(false)
+  const startToken = useRef(0)
+  /** True after the stop tap of a browser listen; one more tap cancels it. */
+  const stopAsked = useRef(false)
   const [muted, setMutedState] = useState(isMuted())
   const [undoOpen, setUndoOpen] = useState(false)
   const [undoing, setUndoing] = useState(false)
@@ -124,6 +129,7 @@ export default function Bolo() {
   // Release the mic and stop the voice if the page closes.
   useEffect(
     () => () => {
+      startToken.current += 1 // a start still opening the mic releases it when it arrives
       session.current?.cancel()
       listening.current?.cancel()
       stopSpeaking()
@@ -154,16 +160,40 @@ export default function Bolo() {
     inputRef.current?.focus()
   }
 
-  /** Mic tap (C3.1). First tap records; second tap stops and sends the audio to /api/transcribe. */
+  /**
+   * Mic tap (C3.1). First tap starts; second tap stops; a third tap while a stop is still pending cancels.
+   * A tap while the mic is still starting (status, permission prompt) cancels that start, so two sessions
+   * can never run at once and the mic can never stay red.
+   */
   const onMic = async () => {
     // A mic tap stops the voice at once (C4.2).
     stopSpeaking()
     setLangOpen(false)
     if (mic === 'thinking') return
+    if (starting.current) {
+      // Cancel a start that has not finished: the token makes its awaits drop what they get.
+      startToken.current += 1
+      starting.current = false
+      setMic('idle')
+      return
+    }
     if (mic === 'listening') {
-      // Second tap: stop. Browser speech keeps what it heard.
-      if (listening.current) listening.current.stop()
-      else void finishRecording()
+      const l = listening.current
+      if (l) {
+        if (stopAsked.current) {
+          // The engine did not end after the stop: drop it now.
+          l.cancel()
+          listening.current = null
+          setMic('idle')
+        } else {
+          stopAsked.current = true
+          l.stop()
+        }
+      } else if (session.current) {
+        void finishRecording()
+      } else {
+        setMic('idle')
+      }
       return
     }
     // No way to take voice at all in this browser.
@@ -171,20 +201,41 @@ export default function Bolo() {
       useTextBox(MIC_MESSAGE.unsupported)
       return
     }
-    // A tap before /api/status has loaded reads it now, so an early tap still records.
-    const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
-    if (stt !== 'openai' || !canRecord()) {
-      // No server speech (no key): browser speech, else the text box (C4.1).
-      if (hasSpeechApi()) void listenInBrowser()
-      else useTextBox()
-      return
-    }
+    const token = ++startToken.current
+    starting.current = true
+    setNotice(null)
+    setMic('listening') // at once, so the next tap is clearly a stop
     try {
-      session.current = await startRecording(() => void finishRecording())
-      setNotice(null)
-      setMic('listening')
-    } catch (err) {
-      useTextBox(MIC_MESSAGE[err instanceof MicError ? err.kind : 'failed'])
+      // A tap before /api/status has loaded reads it now, so an early tap still records.
+      const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
+      if (token !== startToken.current) return
+      if (stt !== 'openai' || !canRecord()) {
+        // No server speech (no key): browser speech, else the text box (C4.1).
+        starting.current = false
+        if (hasSpeechApi()) void listenInBrowser()
+        else {
+          setMic('idle')
+          useTextBox()
+        }
+        return
+      }
+      let s: RecordingSession
+      try {
+        s = await startRecording(() => void finishRecording())
+      } catch (err) {
+        if (token === startToken.current) {
+          setMic('idle')
+          useTextBox(MIC_MESSAGE[err instanceof MicError ? err.kind : 'failed'])
+        }
+        return
+      }
+      if (token !== startToken.current) {
+        s.cancel() // cancelled while the mic was opening: release it at once
+        return
+      }
+      session.current = s
+    } finally {
+      if (token === startToken.current) starting.current = false
     }
   }
 
@@ -195,6 +246,7 @@ export default function Bolo() {
    */
   const listenInBrowser = async (prompt?: string, inLang?: SpeechLang) => {
     if (listening.current) return
+    stopAsked.current = false
     const heardLang = inLang ?? speechLang()
     const l = listenOnce(heardLang, (interim) => setTranscript({ text: interim, source: 'browser', lang: heardLang }))
     listening.current = l
@@ -223,8 +275,10 @@ export default function Bolo() {
       if (message) useTextBox(message, kind === 'no_speech' || kind === 'failed')
       else setNotice(null)
     } finally {
-      listening.current = null
-      setMic('idle')
+      // Only the listen that is still current resets the mic (a cancelled one was already dropped).
+      if (listening.current === l) listening.current = null
+      stopAsked.current = false
+      setMic((m) => (listening.current || session.current ? m : 'idle'))
     }
   }
 
