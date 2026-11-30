@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { commit, editDraft, getStatus, transcribe, turn, undo } from '../api/client'
+import { commit, editDraft, transcribe, turn, undo } from '../api/client'
 import { messageFor } from '../api/messages'
 import type { Candidate, CommitResult, Draft, SttProvider, TurnRequest, TurnResponse } from '../api/types'
 import ConfirmCard from '../components/ConfirmCard'
@@ -102,7 +102,7 @@ export default function Bolo() {
   const savingRef = useRef(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const { byId: products, reload: reloadProducts } = useProducts()
-  const { status } = useStatus()
+  const { status, reload: reloadStatus } = useStatus()
   const session = useRef<RecordingSession | null>(null)
   const listening = useRef<Listening | null>(null)
   /** True while onMic awaits the status or the mic; a tap then cancels. The token drops a cancelled start. */
@@ -206,8 +206,12 @@ export default function Bolo() {
     setNotice(null)
     setMic('listening') // at once, so the next tap is clearly a stop
     try {
-      // A tap before /api/status has loaded reads it now, so an early tap still records.
-      const stt = status?.stt.active ?? (await getStatus().then((st) => st.stt.active, () => null))
+      // A tap before /api/status has loaded reads it now, so an early tap still records. With a key set,
+      // a status that says "browser" is read again: OpenAI is skipped only for 30 s after a failure, and
+      // server speech is the one that detects the language by itself.
+      const cached = status?.stt
+      const stale = !cached || (cached.active !== 'openai' && cached.openai === 'key set')
+      const stt = stale ? ((await reloadStatus())?.stt.active ?? cached?.active ?? null) : cached.active
       if (token !== startToken.current) return
       if (stt !== 'openai' || !canRecord()) {
         // No server speech (no key): browser speech, else the text box (C4.1).
@@ -297,6 +301,7 @@ export default function Bolo() {
         // The server could not transcribe (no key, timeout, provider error). The recorded audio cannot go
         // to browser speech, so ask once more and listen in the browser (C4.1); else the text box.
         const noKey = res.reason === 'key_not_set' || !res.reason
+        void reloadStatus() // the language line under the mic shows the speech that now listens
         if (hasSpeechApi()) {
           handedToBrowser = true
           void listenInBrowser(noKey ? 'Farithi bolo...' : 'Awaaj samjayo nahi. Farithi bolo...')
@@ -691,8 +696,9 @@ export default function Bolo() {
 }
 
 /**
- * The language the mic listens in. With server speech (OpenAI) any language works by itself. With
- * browser speech the mic follows the last sentence; the switch is there if it mishears, never required.
+ * The language line under the mic. Any language works: with server speech (OpenAI) the speech model
+ * detects it. Browser speech must be given one language before it listens, so it follows the language
+ * the server read in the last sentence; the small switch is there if it mishears, never required.
  */
 function LanguagePill({
   serverSpeech,
@@ -717,16 +723,19 @@ function LanguagePill({
   }
   return (
     <div className="flex flex-col items-center gap-2">
+      <p className="flex items-center gap-1.5 text-base text-stone-500">
+        <Icon name="globe" className="size-5" />
+        Koi pan bhasha ma bolo — mic jaate samjhi leshe
+      </p>
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex min-h-11 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-base text-stone-600 shadow-sm transition hover:bg-stone-50"
+        className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-base text-stone-500 transition hover:bg-stone-100"
       >
-        <Icon name="globe" className="size-5 text-brand-700" />
-        <span className="sr-only">Mic aa bhasha ma sambhale chhe: </span>
+        <span className="sr-only">Mic hamna aa bhasha ma sambhale chhe: </span>
         <span>
-          {SPEECH_LANG_NAME[lang]} · <span className="font-semibold text-brand-800">badlo</span>
+          Mic: {SPEECH_LANG_NAME[lang]} · <span className="font-semibold text-brand-800">badlo</span>
         </span>
       </button>
       {open && (

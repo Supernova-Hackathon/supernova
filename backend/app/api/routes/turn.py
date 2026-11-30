@@ -251,6 +251,10 @@ def _question(field: str, draft: Draft, extraction: ExtractionResult | None, lan
         product = repo.get_product(pid)
         base = product.base_unit if product else None
         return replies.ask(field, lang, product=replies.product_word(pid, lang), unit=unit, base_unit=base)
+    if field.startswith("price:"):
+        pid = field.split(":", 1)[1]
+        product = repo.get_product(pid)
+        return replies.ask(field, lang, product=replies.product_word(pid, lang, product.name if product else None))
     if field.startswith("items[") and extraction is not None:
         i = int(field[6 : field.index("]")])
         item = extraction.items[i] if i < len(extraction.items) else None

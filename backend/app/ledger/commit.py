@@ -185,6 +185,9 @@ def line_rate(product: Product, unit: str) -> int:
     sale_base = product.pack_units.get(product.unit)
     if base is None:
         raise MissingFieldsError(f"Missing fields: pack_size ({product.id}, {unit})")
+    if product.price_paise is None:
+        # An old record with no price: never sold at ₹0. The price is set on the Stock page.
+        raise MissingFieldsError(f"Missing fields: price ({product.id})")
     if unit == product.unit:
         return product.price_paise
     if not sale_base or (product.price_paise * base) % sale_base:

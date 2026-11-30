@@ -155,7 +155,8 @@ def item_to_product(item: dict) -> Product:
         unit=item["unit"],
         base_unit=item["baseUnit"],
         pack_units={k: _int(v) for k, v in item.get("packUnits", {}).items()},
-        price_paise=_int(item["pricePaise"]),
+        # An old record may have no price: null, shown as "no price", never read as ₹0.
+        price_paise=_int(item["pricePaise"]) if item.get("pricePaise") is not None else None,
         stock_base=stock,
         low_stock_at=low_at,
         low=stock <= low_at,
@@ -567,6 +568,55 @@ def _dedupe(names: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 # Products
 # ---------------------------------------------------------------------------
+
+
+def create_product(product_id: str, name: str, unit: str, base_unit: str, pack_units: dict[str, int],
+                   price_paise: int, aliases: list[str] | None = None) -> Product:
+    """Add a new product with zero stock. The opening stock is then set with `commit.set_stock`, so it
+    is written as a "Stock set" entry of the day like any other count.
+
+    Refuses with ConflictError if the id exists.
+    """
+    item = product_to_item({
+        "id": product_id, "name": name, "aliases": aliases or [], "unit": unit, "baseUnit": base_unit,
+        "packUnits": pack_units, "pricePaise": price_paise, "stockBase": 0, "lowStockAt": 0,
+    })
+    try:
+        table().put_item(Item=item, ConditionExpression="attribute_not_exists(PK)")
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise ConflictError(f"Product {product_id} exists") from exc
+        raise
+    return item_to_product(item)
+
+
+def update_product_price(product_id: str, price_paise: int) -> Product:
+    """Set the price of one sale unit, version-checked. Return the stored product.
+
+    Only `pricePaise` and `version` change: the stock never changes here. The version goes up, so a
+    draft read back at the old price cannot be saved (the commit refuses it with a conflict).
+    Raises ValueError (not a whole number of paise, 0 or more), NotFoundError or ConflictError.
+    """
+    if isinstance(price_paise, bool) or not isinstance(price_paise, int) or price_paise < 0:
+        raise ValueError("price_paise must be a whole number of paise, 0 or more")
+    current = table().get_item(Key={"PK": pk(), "SK": prod_sk(product_id)}, ConsistentRead=True).get("Item")
+    if current is None:
+        raise NotFoundError(f"Product {product_id} not found")
+    if current.get("pricePaise") is not None and _int(current["pricePaise"]) == price_paise:
+        return item_to_product(current)
+    try:
+        res = table().update_item(
+            Key={"PK": pk(), "SK": prod_sk(product_id)},
+            UpdateExpression="SET pricePaise = :p ADD version :one",
+            ConditionExpression="attribute_exists(PK) AND version = :v",
+            ExpressionAttributeValues={":p": price_paise, ":one": 1, ":v": current.get("version", 0)},
+            ReturnValues="ALL_NEW",
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise ConflictError(f"Product {product_id} changed. Farithi try karo.") from exc
+        raise
+    return item_to_product(res["Attributes"])
 
 
 def save_pack_size(product_id: str, unit: str, base_units: int) -> Product:

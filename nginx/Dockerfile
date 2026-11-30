@@ -16,4 +16,4 @@ RUN if [ -f frontend/package.json ]; then \
 FROM nginx:1.27.3-alpine
 COPY nginx/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /out /usr/share/nginx/html
-EXPOSE 8080
+EXPOSE 80

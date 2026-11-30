@@ -112,7 +112,8 @@ export type Product = {
   base_unit: BaseUnit
   /** Base units in one of each unit word, for example {peti: 15000}. */
   pack_units: Record<string, BaseUnits>
-  price_paise: Paise
+  /** The price of one sale unit. Null for an old record with no price: it cannot be sold until one is set. */
+  price_paise: Paise | null
   stock_base: BaseUnits
   low_stock_at: BaseUnits
   low: boolean
@@ -226,6 +227,19 @@ export type CustomerUpdate = {
 export type StockSet = {
   qty: number
   unit?: string
+}
+
+/** PATCH /api/products/{id}: the price of one sale unit. The stock count has its own route. */
+export type ProductUpdate = {
+  price_paise: Paise
+}
+
+/** POST /api/products: a new product with its price and its opening stock in `unit`. */
+export type ProductCreate = {
+  name: string
+  unit: string
+  price_paise: Paise
+  qty?: number
 }
 
 export type UndoRequest = {

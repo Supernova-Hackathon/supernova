@@ -1,0 +1,41 @@
+{
+  "additionalProperties": false,
+  "description": "POST /api/products. A new product with its price and its opening stock in `unit`.",
+  "properties": {
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "unit": {
+      "description": "The sale unit, e.g. packet or kg.",
+      "maxLength": 20,
+      "minLength": 1,
+      "pattern": "^[^\\d\\s]+$",
+      "title": "Unit",
+      "type": "string"
+    },
+    "price_paise": {
+      "description": "Price in integer paise of one sale unit. 185000 is ₹1,850.",
+      "maximum": 1000000000,
+      "minimum": 0,
+      "title": "Price Paise",
+      "type": "integer"
+    },
+    "qty": {
+      "default": 0,
+      "description": "The opening stock, in `unit`.",
+      "minimum": 0,
+      "title": "Qty",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "name",
+    "unit",
+    "price_paise"
+  ],
+  "title": "ProductCreate",
+  "type": "object"
+}

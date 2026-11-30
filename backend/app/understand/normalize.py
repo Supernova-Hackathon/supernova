@@ -202,21 +202,28 @@ _GU_ONLY = frozenset(
     "chhe nu aapya aapyu aapi lidhu lidha ketlu ketla karavya karaavyaa ane malya vechyu vechya bachyu "
     "thayu kidhu hata chhelli farithi rehva aavya aavyo".split()
 )
-_HI_ONLY = frozenset("hai hain diya diye kie kiye kiya rupaye aur kitna kitni mein becha ko ka ki".split())
+_HI_ONLY = frozenset(
+    "hai hain diya diye kie kiye kiya rupaye aur kitna kitni mein becha ko ka ki "
+    # the same words as `romanize` spells them from Devanagari or Gujarati script (दिया → diyaa)
+    "diyaa die kiyaa kitanaa kitani men bechaa kaa".split()
+)
 
 
 def detect_language(script: str, roman_tokens: list[str]) -> str:
     """Return `gu-Gujr`, `gu-Latn`, `hi` or `en` (work-orders §5.2)."""
-    if script == "gu":
-        return "gu-Gujr"
-    gu = sum(t in _GU_WORDS for t in roman_tokens)
-    hi = sum(t in _HI_WORDS for t in roman_tokens)
-    if script == "deva":
-        # Speech-to-text can write Gujarati speech in Devanagari ("रमेशभाई ए 450 आप्या", B3.5).
-        # Only words that one language alone uses decide it ("ne" and "jama" are in both).
+    if script in ("gu", "deva"):
+        # The script alone does not decide the language. Speech-to-text writes in the script of the
+        # language it listens in: Gujarati speech can come back in Devanagari ("रमेशभाई ए 450 आप्या",
+        # B3.5), and Hindi speech heard by a Gujarati recognizer in Gujarati script ("મોહન કો … દિયા").
+        # Only words that one language alone uses decide it ("ne" and "jama" are in both). A tie keeps
+        # the language of the script.
         gu_only = sum(t in _GU_ONLY for t in roman_tokens)
         hi_only = sum(t in _HI_ONLY for t in roman_tokens)
+        if script == "gu":
+            return "hi" if hi_only > gu_only else "gu-Gujr"
         return "gu-Gujr" if gu_only > hi_only else "hi"
+    gu = sum(t in _GU_WORDS for t in roman_tokens)
+    hi = sum(t in _HI_WORDS for t in roman_tokens)
     en = sum(t in _EN_WORDS for t in roman_tokens)
     if en > gu and en > hi:
         return "en"

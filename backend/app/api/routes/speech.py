@@ -24,6 +24,7 @@ from app.providers import router as providers
 from app.providers.base import ProviderError
 from app.providers.stt import openai as stt_openai
 from app.providers.stt.browser import use_browser
+from app.understand.normalize import normalize
 
 router = APIRouter(tags=["speech"])
 log = logging.getLogger("khata.speech")
@@ -132,7 +133,9 @@ async def _transcribe(audio: UploadFile, language_hint: str | None, duration_ms:
     t: stt_openai.Transcript = outcome.value
     return TranscribeResponse(
         text=t.text,
-        language=t.language,
+        # The model detects the spoken language itself (no language is sent). Most models do not
+        # return it, so it is read from the text, as /api/turn does: gu-Gujr, gu-Latn, hi or en.
+        language=t.language or normalize(t.text).language,
         confidence=t.confidence,
         low_confidence_tokens=t.low_confidence_tokens,
         provider="openai",

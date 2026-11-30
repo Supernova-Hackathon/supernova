@@ -4,9 +4,10 @@ import type { DayStockChange, Product } from '../api/types'
 import Icon from '../components/Icon'
 import LowStockBadge from '../components/LowStockBadge'
 import Page from '../components/Page'
+import ProductAddSheet from '../components/ProductAddSheet'
 import StockEditSheet from '../components/StockEditSheet'
 import { useToast } from '../components/Toast'
-import { qtyFromBase } from '../format'
+import { qtyFromBase, rupees } from '../format'
 import { useProducts } from '../hooks/useProducts'
 
 export default function Stock() {
@@ -15,6 +16,7 @@ export default function Stock() {
   const [today, setToday] = useState<Record<string, DayStockChange>>({})
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<Product | null>(null)
+  const [adding, setAdding] = useState(false)
   const [tick, setTick] = useState(0)
   const { show, toast } = useToast()
 
@@ -39,6 +41,12 @@ export default function Stock() {
     <Page title="Stock" subtitle={lowCount ? `${lowCount} vastu ochhi chhe` : 'Badho maal barabar chhe'}>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !products && <p className="text-stone-500">Loading…</p>}
+      {products && (
+        <button type="button" onClick={() => setAdding(true)} className="btn-secondary min-h-12 self-start">
+          <Icon name="plus" className="size-5" />
+          Navi vastu umero
+        </button>
+      )}
       {products && products.length > 6 && (
         <label className="relative block">
           <span className="sr-only">Maal shodho</span>
@@ -63,6 +71,14 @@ export default function Stock() {
                     {p.name}
                     {p.low && <LowStockBadge />}
                   </span>
+                  {/* The price of one sale unit. An old record with no price says so. */}
+                  {p.price_paise === null ? (
+                    <span className="text-base font-semibold text-amber-800">Bhav nathi — ✎ thi lakho</span>
+                  ) : (
+                    <span className="text-base text-stone-600 tabular-nums">
+                      {rupees(p.price_paise)} / {p.unit}
+                    </span>
+                  )}
                   {change !== 0 && (
                     <span className={`text-sm font-semibold ${change < 0 ? 'text-stone-600' : 'text-green-700'}`}>
                       Aaje {change > 0 ? '+' : ''}
@@ -76,7 +92,7 @@ export default function Stock() {
                 <button
                   type="button"
                   onClick={() => setEditing(p)}
-                  aria-label={`${p.name} no stock badlo`}
+                  aria-label={`${p.name} no bhav ane stock badlo`}
                   className="icon-btn size-11 text-brand-800"
                 >
                   <Icon name="edit" className="size-5" />
@@ -102,6 +118,23 @@ export default function Stock() {
             reload()
             setTick((t) => t + 1)
             show('Stock set thai gayo.')
+          }}
+          onPriceSaved={(updated) => {
+            // Keep the sheet open on the saved product, so the stock can still be set from it.
+            setEditing(updated)
+            reload()
+            show(updated.price_paise === null ? 'Bhav save thayo.' : `Bhav ${rupees(updated.price_paise)} / ${updated.unit} thayo.`)
+          }}
+        />
+      )}
+      {adding && (
+        <ProductAddSheet
+          onClose={() => setAdding(false)}
+          onSaved={(created) => {
+            setAdding(false)
+            reload()
+            setTick((t) => t + 1)
+            show(`${created.name} umeryu.`)
           }}
         />
       )}

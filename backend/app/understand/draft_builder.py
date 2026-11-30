@@ -5,7 +5,8 @@
     balance after     = balance before + credit − payment
     stock change      = shown in the unit of the line ("oil 20 → 18 peti")
 
-Fields this file cannot fill go to `missing` (`pack_size:<product>:<unit>`, `items[i].product_id`).
+Fields this file cannot fill go to `missing` (`pack_size:<product>:<unit>`, `items[i].product_id`,
+`price:<product>` for an old product with no stored price).
 A stated amount more than 10% away from qty × rate goes to `uncertain`.
 The `say` text is empty here; the turn route fills it from `replies`.
 """
@@ -123,6 +124,9 @@ def build(
                 continue
             if kind == "restock":
                 rate, amount = None, 0
+            elif product.price_paise is None:
+                _add(missing, f"price:{product.id}")  # no price stored yet: ask, never sell at ₹0
+                continue
             else:
                 try:
                     rate = line_rate(product, unit)

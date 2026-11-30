@@ -31,16 +31,15 @@ services:
       - dynamodb
     restart: unless-stopped
 
+  # Ports and certificates differ between local and server, so they are not set here:
+  #   local:  docker compose up --build
+  #           (also loads docker-compose.override.yml: http://localhost:8080, no certificate)
+  #   server: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+  #           (https://supernova-khata.duckdns.org, ports 80 and 443, Let's Encrypt certificate)
   nginx:
     build:
       context: .
       dockerfile: nginx/Dockerfile
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./certbot/www:/var/www/certbot
-      - ./certbot/conf:/etc/letsencrypt
     depends_on:
       - backend
     restart: unless-stopped

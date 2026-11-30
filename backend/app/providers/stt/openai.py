@@ -25,6 +25,12 @@ LOW_TOKEN_P = 0.5
 # Send the language chip as the `language` value. A3.3 decides; off until the evaluation shows it helps.
 SEND_LANGUAGE = False
 MAX_VOCABULARY = 60  # names and product words; the prompt stays short
+# No language is sent, so the model detects it. The prompt says that any of the shop's languages, or a
+# mix in one sentence, is normal, and that the words must stay as spoken: never translated.
+PROMPT = (
+    "Kirana shop ledger. Speech may be Gujarati, Hindi or English, often mixed in one sentence. "
+    "Write each word in the language it is spoken; do not translate."
+)
 
 # language_hint from the browser (BCP 47) → ISO-639-1 for the API.
 ISO_639_1 = {"gu": "gu", "gu-in": "gu", "hi": "hi", "hi-in": "hi", "en": "en", "en-in": "en"}
@@ -88,8 +94,10 @@ def request_args(model: str, vocabulary: list[str], language: str | None) -> dic
         if language:
             args["languages"] = [language]
     else:
+        prompt = PROMPT
         if vocabulary:
-            args["prompt"] = "Kirana shop ledger. Names and items: " + ", ".join(vocabulary) + "."
+            prompt += " Names and items: " + ", ".join(vocabulary) + "."
+        args["prompt"] = prompt
         if language:
             args["language"] = language
     if supports_logprobs(model):

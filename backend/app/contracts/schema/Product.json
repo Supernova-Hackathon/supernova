@@ -41,9 +41,20 @@
       "type": "object"
     },
     "price_paise": {
-      "description": "Money in integer paise. 45000 is ₹450.",
-      "title": "Price Paise",
-      "type": "integer"
+      "anyOf": [
+        {
+          "description": "Price in integer paise of one sale unit. 185000 is ₹1,850.",
+          "maximum": 1000000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Price of one sale unit. Null for an old record with no price: it cannot be sold until one is set.",
+      "title": "Price Paise"
     },
     "stock_base": {
       "description": "Integer grams, ml or pieces.",
@@ -71,7 +82,6 @@
     "name",
     "unit",
     "base_unit",
-    "price_paise",
     "stock_base",
     "low_stock_at"
   ],
