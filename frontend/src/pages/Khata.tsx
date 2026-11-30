@@ -14,9 +14,9 @@ import { useProducts } from '../hooks/useProducts'
 
 /** "Baaki ₹4,500" (the customer owes), "Jama ₹200" (advance) or "Hisaab barabar" (zero). */
 function BalanceText({ paise }: { paise: number }) {
-  if (paise > 0) return <span className="font-bold text-red-700">Baaki {rupees(paise)}</span>
-  if (paise < 0) return <span className="font-bold text-green-700">Jama {rupees(Math.abs(paise))}</span>
-  return <span className="text-stone-500">Hisaab barabar</span>
+  if (paise > 0) return <span className="font-bold text-red-700">Due {rupees(paise)}</span>
+  if (paise < 0) return <span className="font-bold text-green-700">Advance {rupees(Math.abs(paise))}</span>
+  return <span className="text-stone-500">Settled</span>
 }
 
 const initials = (name: string) =>
@@ -89,30 +89,30 @@ export default function Khata() {
   const clear = (customers ?? []).length - owing
 
   return (
-    <Page title="Khata" subtitle="Grahako nu udhaar">
+    <Page title="Customers" subtitle="Customer credit">
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !customers && <p className="text-stone-500">Loading…</p>}
       {customers && customers.length > 0 && (
         <div className="grid grid-cols-2 gap-2">
           <div className="card p-4">
             <p className="text-3xl font-extrabold text-red-700">{owing}</p>
-            <p className="text-base text-stone-600">grahak pase baaki</p>
+            <p className="text-base text-stone-600">customers owe you</p>
           </div>
           <div className="card p-4">
             <p className="text-3xl font-extrabold text-green-700">{clear}</p>
-            <p className="text-base text-stone-600">hisaab barabar / jama</p>
+            <p className="text-base text-stone-600">settled / in advance</p>
           </div>
         </div>
       )}
       {customers && customers.length > 4 && (
         <label className="relative block">
-          <span className="sr-only">Grahak shodho</span>
+          <span className="sr-only">Search customers</span>
           <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-stone-400" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Grahak shodho…"
+            placeholder="Search customers…"
             className="field pl-11"
           />
         </label>
@@ -120,7 +120,7 @@ export default function Khata() {
       {customers?.length === 0 && (
         <div className="card flex flex-col items-center gap-2 p-6 text-center text-stone-500">
           <Icon name="book" className="size-8 text-brand-600" />
-          <p>Haju koi grahak nathi. Bolo tab ma pehli entry bolo.</p>
+          <p>No customers yet. Say your first entry on the Speak tab.</p>
         </div>
       )}
       {customers && customers.length > 0 && (
@@ -144,7 +144,7 @@ export default function Khata() {
               </button>
             </li>
           ))}
-          {shown.length === 0 && <li className="p-4 text-stone-500">"{query}" naam no koi grahak nathi.</li>}
+          {shown.length === 0 && <li className="p-4 text-stone-500">No customer named "{query}".</li>}
         </ul>
       )}
     </Page>
@@ -187,11 +187,11 @@ function History({
   const shown = visibleEntries(all)
 
   return (
-    <Page title={customer.name} subtitle={customer.phone ?? undefined} onBack={onBack} backLabel="Khata">
+    <Page title={customer.name} subtitle={customer.phone ?? undefined} onBack={onBack} backLabel="Customers">
       <div className="card flex items-center gap-4 p-4">
         <Avatar customer={customer} big />
         <div className="min-w-0 flex-1">
-          <p className="text-base text-stone-600">Hisaab</p>
+          <p className="text-base text-stone-600">Balance</p>
           <p className="text-3xl">
             <BalanceText paise={customer.balance_paise} />
           </p>
@@ -200,7 +200,7 @@ function History({
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <button type="button" onClick={() => setEditCustomer(true)} className="btn-ghost min-h-12">
           <Icon name="edit" className="size-5" />
-          Naam / phone badlo
+          Edit name / phone
         </button>
         <SharePanel customerId={customer.id} />
       </div>
@@ -208,7 +208,7 @@ function History({
       <h2 className="mt-2 text-xl font-extrabold">Entries</h2>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !entries && <p className="text-stone-500">Loading…</p>}
-      {entries?.length === 0 && <p className="text-stone-500">Haju koi entry nathi.</p>}
+      {entries?.length === 0 && <p className="text-stone-500">No entries yet.</p>}
       {shown.length > 0 && (
         <ol className="flex flex-col gap-2">
           {shown.map((e) => {
@@ -237,7 +237,7 @@ function History({
             setEditing(null)
             setTick((t) => t + 1)
             onChanged()
-            show('Entry badlai gai.')
+            show('Entry updated.')
           }}
         />
       )}
@@ -248,7 +248,7 @@ function History({
           onSaved={() => {
             setEditCustomer(false)
             onChanged()
-            show('Vigat save thai gai.')
+            show('Details saved.')
           }}
         />
       )}

@@ -37,7 +37,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
   if (!text) {
     return (
       <div className="min-h-16 card p-4">
-        <p className="text-stone-400">Mic dabavo ane bolo, athva niche lakho.</p>
+        <p className="text-stone-400">Tap the mic and speak, or type below.</p>
       </div>
     )
   }
@@ -65,7 +65,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
               disabled={busy || !value.trim()}
               className="btn min-h-12 flex-1 bg-brand-700 text-white disabled:bg-stone-300"
             >
-              Farithi mokalo
+              Send again
             </button>
             <button
               type="button"
@@ -75,7 +75,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
               }}
               className="btn min-h-12 border border-stone-300 bg-white text-stone-700"
             >
-              Rehva do
+              Cancel
             </button>
           </div>
         </form>
@@ -91,7 +91,7 @@ export default function Transcript({ text, source, lang, onResend, busy = false 
               disabled={busy}
               className="min-h-11 shrink-0 rounded-lg border border-brand-700 px-3 text-base font-semibold text-brand-800 disabled:opacity-50"
             >
-              Badlo
+              Edit
             </button>
           )}
         </div>

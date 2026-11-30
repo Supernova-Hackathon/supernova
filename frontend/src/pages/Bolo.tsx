@@ -27,17 +27,17 @@ import { savedText, undoneText } from '../voice/phrases'
 import { canRecord, hasSpeechApi, MicError, startRecording, type RecordingSession } from '../voice/recorder'
 
 /** A transcription that failed: an error, a timeout or no text (C3.4). The mic stays ready. */
-const NOT_HEARD = 'Awaaj samjayo nahi. Farithi bolo ke lakho.'
+const NOT_HEARD = "Couldn't catch that. Say it again or type it."
 
 /** A short language code that can go into a `lang` attribute, or undefined. */
 const langAttr = (code: string | null | undefined) => (code && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code) ? code : undefined)
 
 /** The message for each mic problem (C3.2). Each one sends the shopkeeper to the text box. */
 const MIC_MESSAGE = {
-  denied: 'Mic ni permission nathi. Lakhi ne mokalo.',
-  no_mic: 'Mic malyo nahi. Lakhi ne mokalo.',
-  unsupported: 'Voice aa browser ma nathi. Lakhi ne mokalo.',
-  failed: 'Mic chalu na thayo. Lakhi ne mokalo.',
+  denied: 'No mic permission. Please type instead.',
+  no_mic: 'No mic found. Please type instead.',
+  unsupported: "Voice doesn't work in this browser. Please type instead.",
+  failed: "The mic didn't start. Please type instead.",
 } as const
 
 /** The message for each browser speech problem (C4.1). `aborted` (a cancel) shows nothing. */
@@ -46,7 +46,7 @@ const BROWSER_STT_MESSAGE: Record<string, string | null> = {
   no_mic: MIC_MESSAGE.no_mic,
   unsupported: MIC_MESSAGE.unsupported,
   no_speech: NOT_HEARD,
-  network: 'Browser speech mate internet joie. Lakhi ne mokalo.',
+  network: 'Browser speech needs internet. Please type instead.',
   failed: NOT_HEARD,
   aborted: null,
 }
@@ -58,7 +58,7 @@ const LOW_CONFIDENCE = 0.5
 const EXAMPLES: Record<SpeechLang, string[]> = {
   'gu-IN': ['Ramesh bhai ne 450 rupiya aapya', 'Mohan ne 2 box biscuit udhaar', 'Aaj no hisaab bataavo'],
   'hi-IN': ['Ramesh ne 500 rupaye diye', 'Mohan ko 2 packet biscuit udhaar diya', 'Aaj ka hisaab batao'],
-  'en-IN': ['Amit paid 1000 cash', 'Ramesh bhai nu ketlu baaki chhe?', 'Aaj no total hisaab'],
+  'en-IN': ['Amit paid 1000 cash', 'How much does Ramesh owe?', "Today's total"],
 }
 
 type Notice = { kind: 'ok' | 'info' | 'error'; text: string; offerLangs?: boolean }
@@ -78,9 +78,9 @@ const NOTICE_STYLE: Record<Notice['kind'], string> = {
 const NOTICE_ICON = { ok: 'check', info: 'sparkle', error: 'alert' } as const
 
 const MIC_HINT: Record<MicState, string> = {
-  idle: 'Tap karo ane bolo',
-  listening: 'Sambhalu chhu… bolo',
-  thinking: 'Samjhi rahyo chhu…',
+  idle: 'Tap and speak',
+  listening: 'Listening… speak now',
+  thinking: 'Understanding…',
 }
 
 const TODAY = new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -271,7 +271,7 @@ export default function Bolo() {
       })
       // A low confidence is often the wrong language: offer the others, without asking first.
       if (heard.confidence !== null && heard.confidence < LOW_CONFIDENCE) {
-        setNotice((n) => (n?.kind === 'ok' ? n : { kind: n?.kind ?? 'info', text: n?.text ?? 'Barabar samjayu?', offerLangs: true }))
+        setNotice((n) => (n?.kind === 'ok' ? n : { kind: n?.kind ?? 'info', text: n?.text ?? 'Did I get that right?', offerLangs: true }))
       }
     } catch (err) {
       const kind = err instanceof SttError ? err.kind : 'failed'
@@ -291,7 +291,7 @@ export default function Bolo() {
     if (!s) return
     session.current = null
     setMic('thinking')
-    setNotice({ kind: 'info', text: 'Samjhi rahyo chhu...' })
+    setNotice({ kind: 'info', text: 'Understanding…' })
     let handedToBrowser = false
     try {
       const rec = await s.stop()
@@ -304,7 +304,7 @@ export default function Bolo() {
         void reloadStatus() // the language line under the mic shows the speech that now listens
         if (hasSpeechApi()) {
           handedToBrowser = true
-          void listenInBrowser(noKey ? 'Farithi bolo...' : 'Awaaj samjayo nahi. Farithi bolo...')
+          void listenInBrowser(noKey ? 'Say it again…' : "Couldn't catch that. Say it again…")
         } else if (noKey) {
           setNotice(null)
           useTextBox()
@@ -520,14 +520,14 @@ export default function Bolo() {
         <div className="relative flex items-start justify-between gap-3">
           <div>
             <p className="text-base text-brand-100">{TODAY.format(new Date())}</p>
-            <h1 className="text-[1.65rem] font-extrabold leading-tight">Namaste!</h1>
-            <p className="mt-1 text-lg text-brand-50">Bolo, ane hisaab lakhai jase.</p>
+            <h1 className="text-[1.65rem] font-extrabold leading-tight">Hello!</h1>
+            <p className="mt-1 text-lg text-brand-50">Speak, and it goes straight into your book.</p>
           </div>
           <button
             type="button"
             onClick={toggleMute}
             aria-pressed={!muted}
-            aria-label={muted ? 'Awaaj bandh — chalu karo' : 'Awaaj chalu — bandh karo'}
+            aria-label={muted ? 'Sound off — turn on' : 'Sound on — turn off'}
             className="flex size-12 shrink-0 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30 transition hover:bg-white/25 active:scale-95"
           >
             <Icon name={muted ? 'speaker-off' : 'speaker'} />
@@ -561,7 +561,7 @@ export default function Bolo() {
           </p>
           {notice.offerLangs && !serverSpeech && hasSpeechApi() && (
             <div className="flex flex-col gap-2">
-              <p className="text-base text-stone-600">Bija bhasha ma farithi bolo:</p>
+              <p className="text-base text-stone-600">Try again in another language:</p>
               <div className="flex flex-wrap gap-2">
                 {SPEECH_LANGS.filter((l) => l !== lang).map((l) => (
                   <button key={l} type="button" onClick={() => pickLang(l, true)} className="chip-off">
@@ -592,10 +592,10 @@ export default function Bolo() {
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => void onNewCustomer(true)} disabled={sending} className="btn-primary min-h-12">
                 <Icon name="plus" className="size-5" />
-                Haan, navo grahak
+                Yes, new customer
               </button>
               <button type="button" onClick={() => void onNewCustomer(false)} disabled={sending} className="btn-ghost min-h-12">
-                Na
+                No
               </button>
             </div>
           )}
@@ -643,7 +643,7 @@ export default function Bolo() {
       {/* Ideas to try, while nothing else is on the screen. */}
       {!hasCard && !transcript.text && (
         <div className="order-4 flex flex-col gap-2">
-          <p className="section-title text-center">Aavu kaik bolo</p>
+          <p className="section-title text-center">Try saying</p>
           <div className="flex flex-wrap justify-center gap-2">
             {EXAMPLES[lang].map((ex) => (
               <button
@@ -666,7 +666,7 @@ export default function Bolo() {
       <form onSubmit={onSend} className="order-5 flex flex-col gap-1.5 pt-2">
         <label htmlFor="bolo-text" className="flex items-center gap-1.5 text-base font-semibold text-stone-600">
           <Icon name="keyboard" className="size-5" />
-          Athva lakhi ne mokalo
+          Or type it
         </label>
         <div className="flex gap-2">
           <input
@@ -675,7 +675,7 @@ export default function Bolo() {
             type="text"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Ramesh bhai ne 450 rupiya…"
+            placeholder="e.g. Ramesh paid 450…"
             autoComplete="off"
             enterKeyHint="send"
             className="field"
@@ -717,7 +717,7 @@ function LanguagePill({
     return (
       <p className="flex items-center gap-1.5 text-base text-stone-500">
         <Icon name="globe" className="size-5" />
-        Gujarati, Hindi ke English — koi pan bhasha ma bolo
+        Speak in Gujarati, Hindi or English
       </p>
     )
   }
@@ -725,7 +725,7 @@ function LanguagePill({
     <div className="flex flex-col items-center gap-2">
       <p className="flex items-center gap-1.5 text-base text-stone-500">
         <Icon name="globe" className="size-5" />
-        Koi pan bhasha ma bolo — mic jaate samjhi leshe
+        Speak in any language — the mic works it out
       </p>
       <button
         type="button"
@@ -733,13 +733,13 @@ function LanguagePill({
         aria-expanded={open}
         className="flex min-h-11 items-center gap-1.5 rounded-full px-3 text-base text-stone-500 transition hover:bg-stone-100"
       >
-        <span className="sr-only">Mic hamna aa bhasha ma sambhale chhe: </span>
+        <span className="sr-only">The mic is listening in: </span>
         <span>
-          Mic: {SPEECH_LANG_NAME[lang]} · <span className="font-semibold text-brand-800">badlo</span>
+          Mic: {SPEECH_LANG_NAME[lang]} · <span className="font-semibold text-brand-800">change</span>
         </span>
       </button>
       {open && (
-        <div role="radiogroup" aria-label="Bhasha" className="flex animate-fade-in flex-wrap justify-center gap-2">
+        <div role="radiogroup" aria-label="Language" className="flex animate-fade-in flex-wrap justify-center gap-2">
           {SPEECH_LANGS.map((l) => (
             <button
               key={l}
@@ -766,7 +766,7 @@ export function fieldValue(field: string, typed: string): number | string | null
 }
 
 export function fieldError(field: string): string {
-  return field.endsWith('.qty') ? 'Fakt aakho aankdo lakho, jem ke 2.' : 'Aa rakam samjayi nahi. Fakt aankda lakho, jem ke 850.'
+  return field.endsWith('.qty') ? 'Enter a whole number, e.g. 2.' : "Couldn't read that amount. Enter digits only, e.g. 850."
 }
 
 /** The stock read back after the write: "tel: 18 peti." One line for each product of the entry. */

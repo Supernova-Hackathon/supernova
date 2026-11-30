@@ -69,7 +69,7 @@ export default function Sheet({ title, onClose, children }: Props) {
           <h2 id={titleId} className="flex-1 text-xl font-extrabold">
             {title}
           </h2>
-          <button type="button" onClick={onClose} aria-label="Bandh karo" className="icon-btn size-11">
+          <button type="button" onClick={onClose} aria-label="Close" className="icon-btn size-11">
             <Icon name="close" />
           </button>
         </div>

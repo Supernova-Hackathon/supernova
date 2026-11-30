@@ -56,15 +56,15 @@ export default function AdminLog() {
 
       {day && (
         <p className="rounded-lg bg-stone-100 p-3">
-          <span className="block text-sm text-stone-600">Correction rate (aaje)</span>
+          <span className="block text-sm text-stone-600">Correction rate (today)</span>
           {day.confirmed_without_correction_pct == null ? (
-            <span className="font-semibold">Haju koi entry nathi.</span>
+            <span className="font-semibold">No entries yet.</span>
           ) : (
             <>
               <span className="text-2xl font-bold">{day.confirmed_without_correction_pct}%</span>{' '}
-              <span>bina sudharo confirm</span>
+              <span>confirmed without correction</span>
               <span className="block text-sm text-stone-600">
-                {day.corrections} sudharo · {day.txn_count} entry
+                {day.corrections} corrections · {day.txn_count} entries
               </span>
             </>
           )}
@@ -75,14 +75,14 @@ export default function AdminLog() {
         <>
           <h3 className="font-bold">Provider calls ({log.calls.length})</h3>
           {log.calls.length === 0 ? (
-            <p className="text-stone-500">Haju koi call nathi.</p>
+            <p className="text-stone-500">No calls yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-stone-600">
                   <tr>
                     <th className="py-1 pr-2 font-semibold">Time</th>
-                    <th className="py-1 pr-2 font-semibold">Kaam</th>
+                    <th className="py-1 pr-2 font-semibold">Task</th>
                     <th className="py-1 pr-2 font-semibold">Provider</th>
                     <th className="py-1 pr-2 font-semibold">Result</th>
                     <th className="py-1 text-right font-semibold">ms</th>
@@ -108,7 +108,7 @@ export default function AdminLog() {
 
           <h3 className="font-bold">Turns ({log.turns.length})</h3>
           {log.turns.length === 0 ? (
-            <p className="text-stone-500">Haju koi turn nathi.</p>
+            <p className="text-stone-500">No turns yet.</p>
           ) : (
             <ul className="flex flex-col gap-2 text-sm">
               {log.turns.map((t, i) => (
@@ -135,7 +135,7 @@ export default function AdminLog() {
               ))}
             </ul>
           )}
-          <p className="text-xs text-stone-500">Log server ni memory ma chhe: restart pachhi khali thay.</p>
+          <p className="text-xs text-stone-500">The log is kept in server memory and is cleared on restart.</p>
         </>
       )}
     </section>

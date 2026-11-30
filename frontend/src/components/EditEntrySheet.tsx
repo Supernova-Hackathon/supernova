@@ -89,10 +89,10 @@ export default function EditEntrySheet({ entry, products, onClose, onSaved }: Pr
   }
 
   return (
-    <Sheet title="Entry badlo" onClose={onClose}>
+    <Sheet title="Edit entry" onClose={onClose}>
       <p className="flex items-start gap-2 rounded-xl bg-saffron-50 p-3 text-base text-saffron-900">
         <Icon name="edit" className="mt-0.5 size-5 shrink-0" />
-        Je khotu hoy tena par tap karo, sachi vigat lakho, pachhi save karo. Juni entry record ma rehse.
+        Tap what's wrong, type the right value, then save. The old entry stays on record.
       </p>
 
       {error && (
@@ -135,7 +135,7 @@ export default function EditEntrySheet({ entry, products, onClose, onSaved }: Pr
             className="btn-primary min-h-12"
           >
             <Icon name="plus" className="size-5" />
-            Haan, navo grahak
+            Yes, new customer
           </button>
         </div>
       )}
@@ -147,13 +147,13 @@ export default function EditEntrySheet({ entry, products, onClose, onSaved }: Pr
           products={products}
           onSave={() => void onSave()}
           saving={saving}
-          saveLabel="Badlav save karo"
+          saveLabel="Save changes"
           onFieldEdit={onFieldEdit}
           editing={busy}
         />
       )}
       <button type="button" onClick={onClose} className="btn-ghost min-h-12">
-        Rehva do
+        Cancel
       </button>
     </Sheet>
   )

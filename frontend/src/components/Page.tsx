@@ -14,7 +14,7 @@ type Props = {
 }
 
 /** The common page frame: a heading row and the page content. */
-export default function Page({ title, subtitle, actions, onBack, backLabel = 'Pachha', children }: Props) {
+export default function Page({ title, subtitle, actions, onBack, backLabel = 'Back', children }: Props) {
   return (
     <section className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 pb-6 pt-5">
       <header className="flex items-center gap-3">

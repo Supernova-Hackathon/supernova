@@ -40,19 +40,19 @@ export default function CustomerEditSheet({ customer, onClose, onSaved }: Props)
   }
 
   return (
-    <Sheet title="Grahak ni vigat" onClose={onClose}>
+    <Sheet title="Customer details" onClose={onClose}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 font-semibold text-stone-700">
             <Icon name="user" className="size-5" />
-            Naam
+            Name
           </span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" className="field" required />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="flex items-center gap-1.5 font-semibold text-stone-700">
             <Icon name="phone" className="size-5" />
-            Phone (WhatsApp mate)
+            Phone (for WhatsApp)
           </span>
           <input
             value={phone}
@@ -63,10 +63,10 @@ export default function CustomerEditSheet({ customer, onClose, onSaved }: Props)
             aria-invalid={!phoneOk}
             className="field"
           />
-          {!phoneOk && <span className="text-base text-red-700">10 aankda no phone number lakho.</span>}
+          {!phoneOk && <span className="text-base text-red-700">Enter a 10-digit phone number.</span>}
         </label>
         {name.trim() !== customer.name && (
-          <p className="text-base text-stone-500">Junu naam "{customer.name}" pan olkhashe, etle bolvama vandho nahi.</p>
+          <p className="text-base text-stone-500">The old name "{customer.name}" will still be recognised when you speak.</p>
         )}
         {error && (
           <p role="alert" className="text-lg text-red-700">
@@ -75,10 +75,10 @@ export default function CustomerEditSheet({ customer, onClose, onSaved }: Props)
         )}
         <button type="submit" disabled={!name.trim() || !phoneOk || !changed || saving} aria-busy={saving} className="btn-primary min-h-14">
           <Icon name="check" />
-          {saving ? 'Saving…' : 'Save karo'}
+          {saving ? 'Saving…' : 'Save'}
         </button>
         <button type="button" onClick={onClose} className="btn-ghost min-h-12">
-          Rehva do
+          Cancel
         </button>
       </form>
     </Sheet>

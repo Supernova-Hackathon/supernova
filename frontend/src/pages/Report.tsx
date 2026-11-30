@@ -35,13 +35,13 @@ export default function Report() {
           {data.summary.confirmed_without_correction_pct != null && (
             <p className="card flex items-center gap-2 p-3 text-base text-stone-700">
               <Icon name="check" className="size-5 text-green-700" />
-              {data.summary.confirmed_without_correction_pct}% entries pehli vaar j sachi hati
+              {data.summary.confirmed_without_correction_pct}% of entries were right the first time
             </p>
           )}
 
-          <h2 className="mt-2 text-xl font-extrabold">Aaj no stock badlav</h2>
+          <h2 className="mt-2 text-xl font-extrabold">Today's stock changes</h2>
           {changes.length === 0 ? (
-            <p className="card p-4 text-stone-500">Aaje stock ma koi badlav nathi.</p>
+            <p className="card p-4 text-stone-500">No stock changes today.</p>
           ) : (
             <>
               {/* Cards on screen. */}
@@ -59,11 +59,11 @@ export default function Report() {
                     <div className="min-w-0 flex-1">
                       <p className="text-lg font-bold">{c.name}</p>
                       <p className="flex flex-wrap gap-x-3 text-sm text-stone-600">
-                        {c.sold_base !== 0 && <span>Vechayo {qty(c.sold_base, c.product_id, c.base_unit)}</span>}
-                        {c.restocked_base !== 0 && <span>Aavyo {qty(c.restocked_base, c.product_id, c.base_unit)}</span>}
+                        {c.sold_base !== 0 && <span>Sold {qty(c.sold_base, c.product_id, c.base_unit)}</span>}
+                        {c.restocked_base !== 0 && <span>Received {qty(c.restocked_base, c.product_id, c.base_unit)}</span>}
                         {adjusted(c) !== 0 && (
                           <span>
-                            Sudharo {adjusted(c) > 0 ? '+' : ''}
+                            Adjusted {adjusted(c) > 0 ? '+' : ''}
                             {qty(adjusted(c), c.product_id, c.base_unit)}
                           </span>
                         )}
@@ -80,9 +80,9 @@ export default function Report() {
               <table className="hidden w-full text-left print:table">
                 <thead className="text-sm text-stone-600">
                   <tr>
-                    <th className="p-2 font-semibold">Maal</th>
-                    <th className="p-2 text-right font-semibold">Vechayo</th>
-                    <th className="p-2 text-right font-semibold">Aavyo</th>
+                    <th className="p-2 font-semibold">Item</th>
+                    <th className="p-2 text-right font-semibold">Sold</th>
+                    <th className="p-2 text-right font-semibold">Received</th>
                     <th className="p-2 text-right font-semibold">Net</th>
                   </tr>
                 </thead>
@@ -122,7 +122,7 @@ export default function Report() {
             <SetupStatus />
             {/* The admin view (C5.4), behind a Details button. */}
             <button type="button" onClick={() => setDetails((d) => !d)} aria-expanded={details} className="btn-ghost min-h-12">
-              {details ? 'Details bandh karo' : 'Details'}
+              {details ? 'Hide details' : 'Details'}
             </button>
             {details && <AdminLog />}
           </>

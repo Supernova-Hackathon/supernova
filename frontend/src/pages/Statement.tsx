@@ -23,7 +23,7 @@ export default function Statement({ token }: { token: string }) {
         if (isAbort(e)) return
         // 403: a changed, broken or expired link. 404 has the same meaning for the shopkeeper's customer.
         const dead = e instanceof ApiError && (e.status === 403 || e.status === 404)
-        setError(dead ? 'Aa link have chalti nathi. Dukaan pase navi link mango.' : messageFor(e))
+        setError(dead ? 'This link has expired. Ask the shop for a new one.' : messageFor(e))
       })
     return () => ctrl.abort()
   }, [token])
@@ -54,11 +54,11 @@ export default function Statement({ token }: { token: string }) {
             <p className="text-sm text-stone-500">{data.shop_name}</p>
             <h1 className="text-2xl font-bold">{data.customer_name}</h1>
             <p className="text-2xl">
-              {data.balance_paise > 0 && <span className="font-bold text-red-700">Baaki {rupees(data.balance_paise)}</span>}
+              {data.balance_paise > 0 && <span className="font-bold text-red-700">Due {rupees(data.balance_paise)}</span>}
               {data.balance_paise < 0 && (
-                <span className="font-bold text-green-700">Jama {rupees(Math.abs(data.balance_paise))}</span>
+                <span className="font-bold text-green-700">Advance {rupees(Math.abs(data.balance_paise))}</span>
               )}
-              {data.balance_paise === 0 && <span className="text-stone-600">Hisaab barabar</span>}
+              {data.balance_paise === 0 && <span className="text-stone-600">Settled</span>}
             </p>
           </header>
 
@@ -70,8 +70,8 @@ export default function Statement({ token }: { token: string }) {
             Print
           </button>
 
-          <h2 className="text-lg font-bold">Chhelli {data.entries.length} entry</h2>
-          {data.entries.length === 0 && <p className="text-stone-500">Koi entry nathi.</p>}
+          <h2 className="text-lg font-bold">Last {data.entries.length} entries</h2>
+          {data.entries.length === 0 && <p className="text-stone-500">No entries.</p>}
           <ol className="flex flex-col gap-2">
             {visibleEntries(data.entries).map((e) => (
               <li key={e.id} className="break-inside-avoid rounded-xl border border-stone-200 p-3">
@@ -81,7 +81,7 @@ export default function Statement({ token }: { token: string }) {
           </ol>
 
           <footer className="mt-auto border-t border-stone-200 pt-3 text-sm text-stone-500">
-            Link chale tya sudhi: {when(data.expires_at)} · Hands-Free Khata
+            Link valid until {when(data.expires_at)} · Hands-Free Khata
           </footer>
         </>
       )}
@@ -106,9 +106,9 @@ function StatementRow({
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-semibold">
           {reversed && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Cancel</span>}
-          {replaced && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Badlayu</span>}
+          {replaced && <span className="mr-1 rounded bg-stone-200 px-1 text-xs text-stone-600 no-underline">Replaced</span>}
           {!reversed && !replaced && entry.replaces_id && (
-            <span className="mr-1 rounded bg-brand-100 px-1 text-xs text-brand-800">Sudharelu</span>
+            <span className="mr-1 rounded bg-brand-100 px-1 text-xs text-brand-800">Corrected</span>
           )}
           {TYPE_LABEL[entry.type]}
         </span>
@@ -124,11 +124,11 @@ function StatementRow({
       ))}
       {entry.cash_paise !== 0 && (
         <p className="text-green-800">
-          Malya {rupees(entry.cash_paise)}
+          Received {rupees(entry.cash_paise)}
           {entry.mode && ` (${MODE_LABEL[entry.mode] ?? entry.mode})`}
         </p>
       )}
-      {entry.credit_paise !== 0 && <p className="text-red-800">Udhaar {rupees(entry.credit_paise)}</p>}
+      {entry.credit_paise !== 0 && <p className="text-red-800">Credit {rupees(entry.credit_paise)}</p>}
     </div>
   )
 }

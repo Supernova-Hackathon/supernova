@@ -38,20 +38,20 @@ export default function Stock() {
   const lowCount = (products ?? []).filter((p) => p.low).length
 
   return (
-    <Page title="Stock" subtitle={lowCount ? `${lowCount} vastu ochhi chhe` : 'Badho maal barabar chhe'}>
+    <Page title="Stock" subtitle={lowCount ? `${lowCount} ${lowCount === 1 ? 'item' : 'items'} running low` : 'All stock OK'}>
       {error && <p role="alert" className="text-red-700">{error}</p>}
       {!error && !products && <p className="text-stone-500">Loading…</p>}
       {products && (
         <button type="button" onClick={() => setAdding(true)} className="btn-secondary min-h-12 self-start">
           <Icon name="plus" className="size-5" />
-          Navi vastu umero
+          Add new item
         </button>
       )}
       {products && products.length > 6 && (
         <label className="relative block">
-          <span className="sr-only">Maal shodho</span>
+          <span className="sr-only">Search items</span>
           <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 size-5 -translate-y-1/2 text-stone-400" />
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Maal shodho…" className="field pl-11" />
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search items…" className="field pl-11" />
         </label>
       )}
       {products && (
@@ -73,7 +73,7 @@ export default function Stock() {
                   </span>
                   {/* The price of one sale unit. An old record with no price says so. */}
                   {p.price_paise === null ? (
-                    <span className="text-base font-semibold text-amber-800">Bhav nathi — ✎ thi lakho</span>
+                    <span className="text-base font-semibold text-amber-800">No price — tap ✎ to add</span>
                   ) : (
                     <span className="text-base text-stone-600 tabular-nums">
                       {rupees(p.price_paise)} / {p.unit}
@@ -81,7 +81,7 @@ export default function Stock() {
                   )}
                   {change !== 0 && (
                     <span className={`text-sm font-semibold ${change < 0 ? 'text-stone-600' : 'text-green-700'}`}>
-                      Aaje {change > 0 ? '+' : ''}
+                      Today {change > 0 ? '+' : ''}
                       {qtyFromBase(change, p)}
                     </span>
                   )}
@@ -92,7 +92,7 @@ export default function Stock() {
                 <button
                   type="button"
                   onClick={() => setEditing(p)}
-                  aria-label={`${p.name} no bhav ane stock badlo`}
+                  aria-label={`Edit price and stock of ${p.name}`}
                   className="icon-btn size-11 text-brand-800"
                 >
                   <Icon name="edit" className="size-5" />
@@ -100,13 +100,13 @@ export default function Stock() {
               </li>
             )
           })}
-          {shown.length === 0 && <li className="p-4 text-stone-500">"{query}" naam nu koi maal nathi.</li>}
+          {shown.length === 0 && <li className="p-4 text-stone-500">No item named "{query}".</li>}
         </ul>
       )}
       {products && (
         <p className="flex items-start gap-2 text-base text-stone-500">
           <Icon name="mic" className="mt-0.5 size-5 shrink-0" />
-          Maal aave tyare bolo: "10 kilo khand aavi". Ganatri pachhi sacho stock ✎ thi set karo.
+          When goods arrive, say "10 kilo sugar arrived". After counting, set the real stock with ✎.
         </p>
       )}
       {editing && (
@@ -117,13 +117,13 @@ export default function Stock() {
             setEditing(null)
             reload()
             setTick((t) => t + 1)
-            show('Stock set thai gayo.')
+            show('Stock updated.')
           }}
           onPriceSaved={(updated) => {
             // Keep the sheet open on the saved product, so the stock can still be set from it.
             setEditing(updated)
             reload()
-            show(updated.price_paise === null ? 'Bhav save thayo.' : `Bhav ${rupees(updated.price_paise)} / ${updated.unit} thayo.`)
+            show(updated.price_paise === null ? 'Price saved.' : `Price set to ${rupees(updated.price_paise)} / ${updated.unit}.`)
           }}
         />
       )}
@@ -134,7 +134,7 @@ export default function Stock() {
             setAdding(false)
             reload()
             setTick((t) => t + 1)
-            show(`${created.name} umeryu.`)
+            show(`${created.name} added.`)
           }}
         />
       )}
