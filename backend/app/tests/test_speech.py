@@ -144,3 +144,31 @@ def test_keyword_models_get_keywords_not_a_prompt():
 def test_vocabulary_never_holds_a_phone_number():
     words = stt_openai.clean_vocabulary(["Ramesh Bhai", "Ramesh 9876543210", "+91 98765 43210", "tel"])
     assert words == ["Ramesh Bhai", "Ramesh", "tel"]
+
+
+def test_language_is_detected_from_the_text_when_the_model_gives_none(seeded, client, fake_openai):
+    """No language goes to the model, and none comes back: the route reads it from the text."""
+    cases = {
+        "મોહન ભાઈ કો દો પેકેટ દૂધ ઉધાર દિયા": "hi",  # Hindi speech written in Gujarati script
+        "રમેશભાઈએ ૪૫૦ આપ્યા": "gu-Gujr",
+        "Ramesh bhai ne 450 rupiya aapya": "gu-Latn",
+        "Amit paid 1000 cash": "en",
+    }
+    for text, language in cases.items():
+        fake = fake_openai(SimpleNamespace(text=text, logprobs=None, languages=None))
+        body = post(client, language_hint="gu-IN").json()
+        assert (body["text"], body["language"]) == (text, language)
+        assert "language" not in fake.calls[0] and "languages" not in fake.calls[0]
+
+
+def test_a_language_the_model_returns_is_kept(seeded, client, fake_openai):
+    fake_openai(SimpleNamespace(text=HERO, logprobs=None, languages=[SimpleNamespace(code="gu")]))
+    assert post(client).json()["language"] == "gu"
+
+
+def test_the_prompt_allows_any_language_and_a_mix(seeded, client, fake_openai):
+    fake = fake_openai(SimpleNamespace(text=HERO, logprobs=None, languages=None))
+    post(client)
+    prompt = fake.calls[0]["prompt"]
+    assert "Gujarati, Hindi or English" in prompt and "do not translate" in prompt and "Ramesh Bhai" in prompt
+    assert stt_openai.request_args("gpt-4o-transcribe", [], None)["prompt"] == stt_openai.PROMPT

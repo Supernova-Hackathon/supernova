@@ -22,6 +22,10 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictInt
 Paise = Annotated[StrictInt, Field(description="Money in integer paise. 45000 is ₹450.")]
 Qty = Annotated[StrictInt, Field(ge=0, description="Integer quantity in the unit that the line names.")]
 BaseUnits = Annotated[StrictInt, Field(description="Integer grams, ml or pieces.")]
+# A product price: integer paise like every amount (no float), never negative, at most ₹1 crore.
+Price = Annotated[
+    StrictInt, Field(ge=0, le=1_000_000_000, description="Price in integer paise of one sale unit. 185000 is ₹1,850.")
+]
 Confidence = Annotated[float | None, Field(ge=0, le=1, description="0 to 1, or null.")]
 
 CustomerId = Annotated[str, Field(pattern=r"^c_[a-z0-9_]+$")]
@@ -178,7 +182,9 @@ class Product(Contract):
     pack_units: dict[str, BaseUnits] = Field(
         default_factory=dict, description="Base units in one of each unit word, e.g. {'peti': 15000}."
     )
-    price_paise: Paise
+    price_paise: Price | None = Field(
+        default=None, description="Price of one sale unit. Null for an old record with no price: it cannot be sold until one is set."
+    )
     stock_base: BaseUnits
     low_stock_at: BaseUnits
     low: bool = False
@@ -312,6 +318,21 @@ class StockSet(Contract):
     unit: str | None = None
 
 
+class ProductUpdate(Contract):
+    """PATCH /api/products/{id}. Changes the price only: the stock count has its own route (StockSet)."""
+
+    price_paise: Price
+
+
+class ProductCreate(Contract):
+    """POST /api/products. A new product with its price and its opening stock in `unit`."""
+
+    name: str = Field(min_length=1, max_length=80)
+    unit: str = Field(min_length=1, max_length=20, pattern=r"^[^\d\s]+$", description="The sale unit, e.g. packet or kg.")
+    price_paise: Price
+    qty: Qty = Field(default=0, description="The opening stock, in `unit`.")
+
+
 class CapabilityStatus(Contract):
     active: str = Field(description="The active provider: openai, browser or rules.")
     chain: list[str]
@@ -343,4 +364,6 @@ ALL_MODELS: tuple[type[BaseModel], ...] = (
     EntryRef,
     CustomerUpdate,
     StockSet,
+    ProductUpdate,
+    ProductCreate,
 )

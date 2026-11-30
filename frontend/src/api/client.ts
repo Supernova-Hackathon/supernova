@@ -11,6 +11,8 @@ import type {
   Entry,
   ErrorBody,
   Product,
+  ProductCreate,
+  ProductUpdate,
   ShareResponse,
   StatementResponse,
   StatusResponse,
@@ -134,6 +136,13 @@ export const entryDraft = (entry: Pick<Entry, 'id' | 'ts'>, o?: Options) =>
 /** Change a customer's name or phone. The old name stays as an alias, so voice still finds them. */
 export const updateCustomer = (customerId: string, body: CustomerUpdate, o?: Options) =>
   send<Customer>('PATCH', `/customers/${encodeURIComponent(customerId)}`, body, o)
+
+/** Change a product's price (one sale unit). The stock count does not change. */
+export const updateProduct = (productId: string, body: ProductUpdate, o?: Options) =>
+  send<Product>('PATCH', `/products/${encodeURIComponent(productId)}`, body, o)
+
+/** Add a product with its price and opening stock. The opening stock is saved as a "Stock set" entry. */
+export const createProduct = (body: ProductCreate, o?: Options) => post<Product>('/products', body, o)
 
 /** Set a product's stock count. The server stores the difference as a stock_adjust entry. */
 export const setStock = (productId: string, body: StockSet, o?: Options) =>

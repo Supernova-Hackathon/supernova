@@ -23,6 +23,16 @@ docker compose up --build
 
 Then open **http://localhost:8080**
 
+On the server (https://supernova-khata.duckdns.org, ports 80 and 443, Let's Encrypt certificate in
+`./certbot/conf`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+```
+
+The local run loads `docker-compose.override.yml` (port 8080, `nginx/nginx.conf`, no certificate). The server
+run names its files with `-f`, so it skips that file and uses `docker-compose.prod.yml` and `nginx/nginx.prod.conf`.
+
 | Works with zero keys | Better with `OPENAI_API_KEY` |
 |---|---|
 | The whole ledger flow, by typing or by voice in Chrome (browser speech) | OpenAI speech-to-text for Gujarati, Hindi and code-mixed speech |
@@ -53,8 +63,9 @@ again. The key is used only by the backend.
 Speak Gujarati, Hindi, English or a mix. The server works out the language of every sentence and
 answers in it. With an OpenAI key, speech-to-text detects the language on its own. Without a key, the
 browser's speech engine must be told a language before it listens, so it follows the language of your
-last sentence (Gujarati at first). If it mishears, a small "badlo" link under the mic switches it. It is
-never required.
+last sentence (Gujarati at first). The server reads the language from the words, not the script, so Hindi
+that a Gujarati recognizer writes in Gujarati script is still answered in Hindi and the mic switches to
+Hindi. If it mishears, a small "badlo" link under the mic switches it. It is never required.
 
 ## Fix any mistake
 
@@ -65,6 +76,8 @@ Every saved record can be corrected:
   totals move together. The old entry stays in the history, struck through as "Badlayu".
 - **Customers**: change the name or phone. The old name still works by voice.
 - **Stock**: set the real count after counting. The difference is saved as a "Stock sudharo" entry.
+- **Prices**: each item shows its price for one unit. Tap ✎ to change the price or the count; each has its
+  own Save, so one never changes the other. **Navi vastu umero** adds an item with its price and opening stock.
 
 ## What it deliberately does not do
 

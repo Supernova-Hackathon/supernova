@@ -1,0 +1,8 @@
+# Local run. Compose loads this file by itself with: docker compose up --build
+# Open http://localhost:8080 — plain HTTP, no certificate or server folders needed.
+# The mic works here because the browser treats localhost as a secure page.
+# On the server this file is NOT loaded: it runs with -f docker-compose.yml -f docker-compose.prod.yml.
+services:
+  nginx:
+    ports:
+      - "8080:80"

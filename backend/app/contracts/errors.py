@@ -66,6 +66,13 @@ class NotEditableError(KhataError):
     http_status = 409
 
 
+class ProductExistsError(KhataError):
+    """A new product with the name or a spoken name of a product the shop already has."""
+
+    code = "product_exists"
+    http_status = 409
+
+
 class NoChangeError(KhataError):
     """A stock count set to the count it already has. Nothing is written."""
 

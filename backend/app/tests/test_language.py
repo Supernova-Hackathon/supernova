@@ -61,3 +61,37 @@ def test_each_form_is_detected_per_sentence():
     assert normalize("Ramesh bhai e 450 aapya").language == "gu-Latn"
     assert normalize("रमेश भाई ने 500 रुपये जमा किए").language == "hi"
     assert normalize("Amit paid two thousand in cash").language == "en"
+
+
+@pytest.mark.parametrize(
+    ("text", "language"),
+    [
+        # A Gujarati recognizer writes Hindi speech in Gujarati script: the words decide, not the script.
+        ("મોહન કો 2 પેકેટ બિસ્કિટ ઉધાર દિયા", "hi"),
+        ("રમેશ કા કિતના બાકી હૈ", "hi"),
+        ("અમિત ને 500 રૂપયે દિએ", "hi"),
+        # Gujarati in Gujarati script, and a sentence with no marker word, stay Gujarati.
+        ("રમેશ ભાઈ ને 450 રૂપિયા આપ્યા", "gu-Gujr"),
+        ("રમેશભાઈ નું કેટલું બાકી છે", "gu-Gujr"),
+        ("રમેશ 450", "gu-Gujr"),
+        # Devanagari: Hindi as written by spelling (दिया → diyaa), Gujarati words still win.
+        ("मोहन को दो पैकेट बिस्किट उधार दिया", "hi"),
+        ("रमेशभाई ए 450 रूपिया आप्या", "gu-Gujr"),
+        # Code-mixed Latin.
+        ("Mohan ko 2 packet biscuit udhaar diya", "hi"),
+        ("Ramesh bhai ne 450 rupiya aapya", "gu-Latn"),
+        ("Amit paid 1000 cash", "en"),
+    ],
+)
+def test_the_language_follows_the_words_in_any_script(text, language):
+    assert normalize(text).language == language
+
+
+def test_hindi_heard_in_gujarati_script_gets_a_hindi_reply_and_the_right_draft(seeded, client):
+    """Browser speech in gu-IN writes Hindi in Gujarati script. The turn still answers in Hindi, so the
+    mic follows the language the shopkeeper spoke, with no picker."""
+    res = turn(client, "મોહન ભાઈ કો દો પેકેટ દૂધ ઉધાર દિયા", source="voice", stt_provider="browser", language_hint="gu-Gujr")
+    assert res["language"] == "hi" and res["action"] == "confirm"
+    line = res["draft"]["lines"][0]
+    assert (res["draft"]["customer"]["id"], line["product_id"], line["qty"]) == ("c_mohan", "p_milk", 2)
+    assert any(0x0900 <= ord(c) <= 0x097F for c in res["say"])  # the reply is in Devanagari

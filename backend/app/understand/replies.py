@@ -138,6 +138,12 @@ T: dict[str, dict[str, str]] = {
         "hi": "1 {unit} {product} में कितने {base}?",
         "en": "How many {base} in 1 {unit} of {product}?",
     },
+    "ask.price": {
+        "gu-Latn": "{product} no bhav nathi. Stock ma bhav lakho.",
+        "gu-Gujr": "{product} નો ભાવ નથી. સ્ટોક માં ભાવ લખો.",
+        "hi": "{product} का भाव नहीं है. स्टॉक में भाव लिखिए.",
+        "en": "{product} has no price. Please set its price on the Stock page.",
+    },
     "ask.uncertain_amount": {
         "gu-Latn": "Tame {amount} kidhu? Sachi rakam bolo.",
         "gu-Gujr": "તમે {amount} કીધું? સાચી રકમ બોલો.",
@@ -477,6 +483,8 @@ def ask(field: str, language: str | None, *, customer: str | None = None, produc
         base = _BASE.get(base_unit or "", {}).get(lang, base_unit or "")
         unit_word = UNIT_WORDS.get(unit or "", {}).get(lang, unit or "")
         return say("ask.pack_size", lang, unit=unit_word, product=product or "", base=base)
+    if field.startswith("price:"):
+        return say("ask.price", lang, product=product or "")
     if field.endswith(".qty") and field.startswith("items["):
         return say("ask.qty", lang, product=product or "")
     if field == "payment.amount_paise" and amount_paise is not None:

@@ -18,6 +18,7 @@ const MESSAGES: Record<string, string> = {
   invalid_request: 'Aa value samjayi nahi. Farithi lakho.',
   not_editable: 'Aa entry badli shakay nahi. Stock tab ma stock set karo.',
   no_change: 'Stock pehla thi j aatlo chhe. Kai badalvanu nathi.',
+  product_exists: 'Aa naam ni vastu pehla thi chhe. Stock list ma shodho.',
   bad_request: 'Aa value samjayi nahi. Farithi lakho.',
   internal_error: 'Kaik khotu thayu. Farithi try karo.',
 }
